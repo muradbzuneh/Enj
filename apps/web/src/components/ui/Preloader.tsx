@@ -35,7 +35,7 @@ export const Preloader: React.FC<PreloaderProps> = ({ onComplete }) => {
   if (phase === 'done') return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center transition-opacity duration-500"
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center transition-opacity duration-500 overflow-hidden"
       style={{
         background: 'linear-gradient(135deg, #FF3366 0%, #FF6B6B 35%, #FFAA00 70%, #FF3366 100%)',
       }}

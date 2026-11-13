@@ -129,6 +129,8 @@ model Post {
   id        String   @id @default(cuid())
   content   String
   mediaUrl  String?
+  /// How many times the post has been viewed.
+  viewCount Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

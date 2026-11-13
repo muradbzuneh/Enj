@@ -46,6 +46,7 @@ interface BackendPost {
   _count?: { comments: number; likes: number };
   isLiked?: boolean;
   isBookmarked?: boolean;
+  viewCount?: number;
 }
 
 function normalizePost(data: BackendPost): Post {
@@ -61,6 +62,7 @@ function normalizePost(data: BackendPost): Post {
     commentsCount: data._count?.comments ?? 0,
     isLiked: data.isLiked ?? false,
     isBookmarked: data.isBookmarked ?? false,
+    viewCount: data.viewCount ?? 0,
   };
 }
 
@@ -143,3 +145,5 @@ export const usersService = {
     }));
   },
 };
+
+

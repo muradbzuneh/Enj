@@ -5,6 +5,7 @@ import {
   deletePost,
   getPostById,
   getPosts,
+  registerPostView,
   updatePost,
 } from "../controllers/post.controller.js";
 import { getLikedPosts } from "../controllers/liked-post.controller.js";
@@ -48,3 +49,6 @@ postRouter.delete(
   requireAuth,
   deletePost,
 );
+
+// A view is registered when the post becomes visible in the feed.
+postRouter.post("/:id/view", optionalAuth, registerPostView);

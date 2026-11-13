@@ -45,6 +45,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 }) => {
   const [internalComposeOpen, setInternalComposeOpen] = useState(false);
   const isComposeModalOpen = isComposeOpen !== undefined ? isComposeOpen : internalComposeOpen;
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   // Explore is a media-first surface - it gets the full width and drops the
   // right rail, exactly like the real Explore pages.
@@ -81,6 +82,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         searchQuery={searchQuery}
         onSearchChange={onSearchChange}
         onSearchSubmit={onSearchSubmit}
+        isSearchOpen={isSearchOpen}
+        onOpenSearch={() => setIsSearchOpen(true)}
+        onCloseSearch={() => setIsSearchOpen(false)}
       />
 
       {/* Main 3-Column Container */}
@@ -126,6 +130,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         currentPath={currentPath}
         onNavigate={onNavigate}
         onOpenCompose={handleOpenCompose}
+        onOpenSearch={() => setIsSearchOpen(true)}
       />
 
       {/* Global Compose Modal */}

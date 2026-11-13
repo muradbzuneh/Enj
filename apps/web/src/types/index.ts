@@ -51,6 +51,8 @@ export interface Post {
   isBookmarked?: boolean;
   /** True when the signed-in user already follows the author. */
   isFollowingAuthor?: boolean;
+  /** How many times the post has been viewed. */
+  viewCount?: number;
   mediaUrl?: string | null;
 }
 
@@ -121,7 +123,6 @@ export interface Story {
   isViewed?: boolean;
   viewCount?: number;
 }
-
 export interface CreateStoryInput {
   textContent?: string;
   mediaUrl?: string | null;

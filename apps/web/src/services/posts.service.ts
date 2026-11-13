@@ -27,6 +27,7 @@ function normalizePost(data: BackendPost): Post {
     commentsCount: data._count?.comments ?? 0,
     isLiked: data.isLiked ?? false,
     isBookmarked: data.isBookmarked ?? false,
+    viewCount: data.viewCount ?? 0,
   };
 }
 
@@ -97,6 +98,14 @@ export const postsService = {
     await apiClient.delete(`/api/posts/${id}`);
   },
 
+  /** Registers a view and returns the new counter. */
+  async registerView(id: string): Promise<number> {
+    const res = await apiClient.post<{ data: { viewCount: number } }>(
+      `/api/posts/${id}/view`,
+    );
+    return res.data?.viewCount ?? 0;
+  },
+
   async remove(id: string): Promise<void> {
     return this.delete(id);
   },
@@ -119,3 +128,4 @@ export const postsService = {
     };
   },
 };
+

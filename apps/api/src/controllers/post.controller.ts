@@ -422,3 +422,47 @@ export async function deletePost(req: Request, res: Response) {
     });
   }
 }
+
+/**
+ * Registers a view on a post.
+ *
+ * The client calls this once when the post becomes visible, so the counter
+ * reflects real views instead of list requests. Viewing your own post does
+ * not count.
+ */
+export async function registerPostView(req: Request, res: Response) {
+  try {
+    const postId = req.params.id as string;
+    const currentUser = res.locals.session?.user;
+
+    const post = await prisma.post.findUnique({
+      where: { id: postId },
+      select: { id: true, authorId: true, viewCount: true },
+    });
+
+    if (!post) {
+      return res.status(404).json({ status: "error", message: "Post not found" });
+    }
+
+    if (post.authorId === currentUser?.id) {
+      return res.json({
+        status: "success",
+        data: { viewCount: post.viewCount },
+      });
+    }
+
+    const updated = await prisma.post.update({
+      where: { id: postId },
+      data: { viewCount: { increment: 1 } },
+      select: { viewCount: true },
+    });
+
+    return res.json({
+      status: "success",
+      data: { viewCount: updated.viewCount },
+    });
+  } catch (error) {
+    console.error("REGISTER POST VIEW ERROR:", error);
+    return res.status(500).json({ status: "error", message: "Unable to register view" });
+  }
+}

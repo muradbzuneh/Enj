@@ -1,37 +1,43 @@
 /**
  * Bottom Navigation Bar for mobile viewports (<768px).
- * Icons: Home, Explore, Post (+), Likes, Profile
+ * Icons: Home, Search, Post (+), Reels, Profile
  */
 
-import React from 'react';
-import { Home, Compass, Plus, Film, User } from 'lucide-react';
+import React, { useState } from 'react';
+import { Home, Compass, Plus, User, Search } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export interface MobileNavProps {
   currentPath: string;
   onNavigate: (path: string) => void;
   onOpenCompose?: () => void;
+  onOpenSearch?: () => void;
 }
 
-export const MobileNav: React.FC<MobileNavProps> = ({ currentPath, onNavigate, onOpenCompose }) => {
+export const MobileNav: React.FC<MobileNavProps> = ({
+  currentPath,
+  onNavigate,
+  onOpenCompose,
+  onOpenSearch,
+}) => {
   const { user } = useAuth();
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   const navItems: {
     label: string;
     path: string;
     icon: React.ElementType;
     isAction?: boolean;
-    requiresAuth?: boolean;
+    isSearch?: boolean;
   }[] = [
     { label: 'Home', path: '/', icon: Home },
-    { label: 'Reels', path: '/reels', icon: Film },
+    { label: 'Search', path: '/search', icon: Search, isSearch: true },
     { label: 'Post', path: '#post', icon: Plus, isAction: true },
     { label: 'Explore', path: '/explore', icon: Compass },
     {
       label: 'Profile',
       path: user ? `/profile/${user.id}` : '/login',
       icon: User,
-      requiresAuth: true,
     },
   ];
 
@@ -39,11 +45,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({ currentPath, onNavigate, o
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#1a1d23]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-[#2d333b] md:hidden pb-safe transition-colors">
       <div className="flex items-center justify-around h-14 px-2">
         {navItems.map((item) => {
-          if (item.requiresAuth && !user) return null;
-
           const Icon = item.icon;
           const isActive =
             !item.isAction &&
+            !item.isSearch &&
             (item.path === '/'
               ? currentPath === '/'
               : currentPath.startsWith(item.path));
@@ -54,6 +59,13 @@ export const MobileNav: React.FC<MobileNavProps> = ({ currentPath, onNavigate, o
                 onOpenCompose();
               } else if (!user) {
                 onNavigate('/login');
+              }
+            } else if (item.isSearch) {
+              // Open the search sheet when the header provides one.
+              if (onOpenSearch) {
+                onOpenSearch();
+              } else {
+                onNavigate('/search');
               }
             } else {
               onNavigate(item.path);
@@ -87,3 +99,4 @@ export const MobileNav: React.FC<MobileNavProps> = ({ currentPath, onNavigate, o
     </nav>
   );
 };
+

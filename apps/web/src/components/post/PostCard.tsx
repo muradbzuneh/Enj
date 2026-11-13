@@ -5,8 +5,8 @@
  * Adaptive styling for both Default Light (White) mode and Dark mode.
  */
 
-import React, { useState } from 'react';
-import { Heart, MessageCircle, MoreHorizontal, Trash2, Edit3, Share2, Bookmark } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Heart, MessageCircle, MoreHorizontal, Trash2, Edit3, Share2, Bookmark, Eye } from 'lucide-react';
 import { Avatar } from '../ui/Avatar';
 import { Dropdown } from '../ui/Dropdown';
 import { FollowButton } from '../profile/FollowButton';
@@ -20,8 +20,19 @@ import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
 import { api } from '../../services/api';
 import type { Post } from '../../types';
 
-function renderContentWithHashtags(content: string, onHashtagClick: (tag: string) => void) {
-  const parts = content.split(/(#[\w\u0590-\u05FF]+)/g);
+/** Compact number formatting: 1234 -> 1.2K */
+export function formatCount(value: number): string {
+  if (!value) return '0';
+  if (value < 1000) return String(value);
+  if (value < 1_000_000) {
+    const k = value / 1000;
+    return `${k < 10 ? k.toFixed(1) : Math.round(k)}K`;
+  }
+  const m = value / 1_000_000;
+  return `${m < 10 ? m.toFixed(1) : Math.round(m)}M`;
+}
+
+function renderContentWithHashtags(content: string, onHashtagClick: (tag: string) => void) {  const parts = content.split(/(#[\w\u0590-\u05FF]+)/g);
   return parts.map((part, i) => {
     if (part.startsWith('#')) {
       return (
@@ -67,12 +78,55 @@ export const PostCard: React.FC<PostCardProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(Boolean(post.isBookmarked));
+  const [viewCount, setViewCount] = useState(post.viewCount ?? 0);
+  const cardRef = useRef<HTMLElement | null>(null);
+  const hasCountedView = useRef(false);
 
   // Sync state if post prop updates
   React.useEffect(() => {
     setLikesCount(post.likesCount);
     setIsLiked(Boolean(post.isLiked));
   }, [post.likesCount, post.isLiked]);
+
+  React.useEffect(() => {
+    setViewCount(post.viewCount ?? 0);
+  }, [post.viewCount]);
+
+  /**
+   * Registers the view once the post is actually on screen - that way the
+   * counter reflects real views and not list requests.
+   */
+  const registerView = useCallback(async () => {
+    if (hasCountedView.current) return;
+    hasCountedView.current = true;
+    try {
+      const count = await api.posts.registerView(post.id);
+      setViewCount(count);
+    } catch {
+      /* a failed view counter must never break the feed */
+    }
+  }, [post.id]);
+
+  useEffect(() => {
+    const node = cardRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      void registerView();
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void registerView();
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.4 },
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [registerView]);
 
   const isOwnPost = Boolean(user && user.id && post.authorId && user.id === post.authorId);
 
@@ -185,6 +239,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   return (
     <article
       id={`post-${post.id}`}
+      ref={cardRef}
       className={`bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-4 sm:p-5 shadow-xs transition-colors hover:border-slate-300 dark:hover:border-[#383f4a] relative ${
         isDeleting ? 'opacity-40 pointer-events-none' : ''
       }`}
@@ -200,16 +255,20 @@ export const PostCard: React.FC<PostCardProps> = ({
             name={post.author.name || post.author.username || 'User'}
             size="md"
           />
-          <div className="flex flex-col leading-tight">
-            <span className="text-sm font-bold text-slate-900 dark:text-[#f3f4f6] group-hover:text-[#FF3366] dark:group-hover:text-[#FF5E7E] transition-colors">
+          <div className="flex flex-col leading-tight min-w-0">
+            <span className="text-sm font-bold text-slate-900 dark:text-[#f3f4f6] group-hover:text-[#FF3366] dark:group-hover:text-[#FF5E7E] transition-colors truncate">
               {post.author.name || post.author.username}
             </span>
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-500">
-              <span>@{post.author.username}</span>
-              <span>·</span>
-              <time dateTime={post.createdAt}>{formatTimeAgo(post.createdAt)}</time>
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-500 min-w-0 flex-wrap">
+              <span className="truncate max-w-[9rem] sm:max-w-none">@{post.author.username}</span>
+              <span className="hidden sm:inline">·</span>
+              <time dateTime={post.createdAt} className="whitespace-nowrap">
+                {formatTimeAgo(post.createdAt)}
+              </time>
               {post.updatedAt && post.updatedAt !== post.createdAt && (
-                <span className="text-[10px] text-slate-400 dark:text-zinc-500">(edited)</span>
+                <span className="text-[10px] text-slate-400 dark:text-zinc-500 whitespace-nowrap">
+                  (edited)
+                </span>
               )}
             </div>
           </div>
@@ -289,6 +348,16 @@ export const PostCard: React.FC<PostCardProps> = ({
           <MessageCircle className="w-4 h-4" />
           <span>{post.commentsCount}</span>
         </button>
+
+        {/* View counter */}
+        <span
+          className="flex items-center gap-1.5 text-xs font-medium text-slate-400 dark:text-zinc-500"
+          title={`${viewCount} views`}
+          aria-label={`${viewCount} views`}
+        >
+          <Eye className="w-4 h-4" />
+          <span>{formatCount(viewCount)}</span>
+        </span>
 
         <button
           type="button"
