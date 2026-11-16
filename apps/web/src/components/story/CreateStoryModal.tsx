@@ -230,82 +230,12 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
               </button>
             </div>
 
-            {/* Text Input */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5">
-                Story Thought / Text
-              </label>
-              <textarea
-                value={textContent}
-                onChange={(e) => setTextContent(e.target.value)}
-                placeholder="What's happening right now? Share a milestone, update, or insight..."
-                rows={3}
-                maxLength={200}
-                className="w-full text-sm rounded-xl border border-slate-200 dark:border-[#2d333b] bg-slate-50 dark:bg-[#121418] p-3 text-slate-900 dark:text-[#f3f4f6] placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-[#FF3366]/40 focus:border-[#FF3366] transition-all resize-none"
-              />
-              <div className="flex justify-end text-[10px] text-slate-400 dark:text-zinc-500 mt-1">
-                {textContent.length}/200
-              </div>
-            </div>
-
-            {/* Gradient Selector */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-2 flex items-center gap-1.5">
-                <Palette className="w-3.5 h-3.5 text-[#FF3366]" />
-                <span>Background Atmosphere</span>
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                {GRADIENT_PRESETS.map((grad) => {
-                  const isSelected = selectedGradient === grad.class;
-                  return (
-                    <button
-                      key={grad.id}
-                      type="button"
-                      onClick={() => setSelectedGradient(grad.class)}
-                      className={`h-9 rounded-xl bg-gradient-to-r ${grad.class} flex items-center justify-between px-2.5 text-white text-[11px] font-semibold shadow-xs transition-transform cursor-pointer ${
-                        isSelected
-                          ? 'ring-2 ring-offset-2 ring-[#FF3366] dark:ring-offset-[#1a1d23] scale-[1.02]'
-                          : 'opacity-85 hover:opacity-100'
-                      }`}
-                    >
-                      <span className="truncate">{grad.label}</span>
-                      {isSelected && <Check className="w-3.5 h-3.5 stroke-[3] shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Mood Emoji Sticker */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5 flex items-center gap-1.5">
-                <Smile className="w-3.5 h-3.5 text-[#FFAA00]" />
-                <span>Mood Sticker</span>
-              </label>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {MOOD_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => setSelectedEmoji(emoji === selectedEmoji ? '' : emoji)}
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-base cursor-pointer transition-transform ${
-                      selectedEmoji === emoji
-                        ? 'bg-rose-100 dark:bg-rose-950/60 border-2 border-[#FF3366] scale-110'
-                        : 'bg-slate-100 dark:bg-[#121418] hover:bg-slate-200 dark:hover:bg-[#22272e]'
-                    }`}
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Photo Attachment with Drag and Drop */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300 flex items-center gap-1.5">
                   <ImageIcon className="w-3.5 h-3.5 text-[#FF3366]" />
-                  <span>Photo Attachment (Optional)</span>
+                  <span>Attach photo</span>
                 </label>
                 {mediaUrl && (
                   <button
@@ -327,7 +257,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
-                className={`border-2 border-dashed rounded-xl p-3 text-center cursor-pointer transition-colors ${
+                className={`border-2 border-dashed rounded-xl w-50 p-3 text-center cursor-pointer transition-colors ${
                   isDragging
                     ? 'border-[#FF3366] bg-rose-50 dark:bg-rose-950/20'
                     : 'border-slate-200 dark:border-[#2d333b] hover:border-slate-300 dark:hover:border-zinc-600 bg-slate-50/50 dark:bg-[#121418]/50'
@@ -346,11 +276,8 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
                 />
                 <div className="flex items-center justify-center gap-2 text-xs text-slate-600 dark:text-zinc-400">
                   <Upload className="w-4 h-4 text-[#FF3366]" />
-                  <span className="font-semibold text-slate-900 dark:text-zinc-200">Click to upload</span> or drag & drop photo
+                  <span className="font-semibold text-slate-900 dark:text-zinc-200">Click to upload</span>
                 </div>
-                <p className="text-[10px] text-slate-400 dark:text-zinc-500 mt-0.5">
-                  PNG, JPG, WebP up to 5MB
-                </p>
               </div>
 
               {/* Photo presets or URL */}
@@ -416,6 +343,78 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Text Input */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5">
+                Story Thought / Text
+              </label>
+              <textarea
+                value={textContent}
+                onChange={(e) => setTextContent(e.target.value)}
+                placeholder="Share a milestone, update, or insight..."
+                rows={3}
+                maxLength={200}
+                className="w-full text-sm rounded-xl border border-slate-200 dark:border-[#2d333b] bg-slate-50 dark:bg-[#121418] p-3 text-slate-900 dark:text-[#f3f4f6] placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-[#FF3366]/40 focus:border-[#FF3366] transition-all resize-none"
+              />
+              <div className="flex justify-end text-[10px] text-slate-400 dark:text-zinc-500 mt-1">
+                {textContent.length}/200
+              </div>
+            </div>
+
+            {/* Gradient Selector */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-2 flex items-center gap-1.5">
+                <Palette className="w-3.5 h-3.5 text-[#FF3366]" />
+                <span>Background</span>
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {GRADIENT_PRESETS.map((grad) => {
+                  const isSelected = selectedGradient === grad.class;
+                  return (
+                    <button
+                      key={grad.id}
+                      type="button"
+                      onClick={() => setSelectedGradient(grad.class)}
+                      className={`h-9 rounded-xl bg-gradient-to-r ${grad.class} flex items-center justify-between px-2.5 text-white text-[11px] font-semibold shadow-xs transition-transform cursor-pointer ${
+                        isSelected
+                          ? 'ring-2 ring-offset-2 ring-[#FF3366] dark:ring-offset-[#1a1d23] scale-[1.02]'
+                          : 'opacity-85 hover:opacity-100'
+                      }`}
+                    >
+                      <span className="truncate">{grad.label}</span>
+                      {isSelected && <Check className="w-3.5 h-3.5 stroke-[3] shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Mood Emoji Sticker */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5 flex items-center gap-1.5">
+                <Smile className="w-3.5 h-3.5 text-[#FFAA00]" />
+                <span>Mood Sticker</span>
+              </label>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {MOOD_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => setSelectedEmoji(emoji === selectedEmoji ? '' : emoji)}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-base cursor-pointer transition-transform ${
+                      selectedEmoji === emoji
+                        ? 'bg-rose-100 dark:bg-rose-950/60 border-2 border-[#FF3366] scale-110'
+                        : 'bg-slate-100 dark:bg-[#121418] hover:bg-slate-200 dark:hover:bg-[#22272e]'
+                    }`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+           
           </div>
 
           {/* Action Buttons */}
@@ -430,7 +429,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
               className="inline-flex items-center justify-center font-semibold text-sm px-4 py-2 rounded-xl bg-[#FF3366] hover:bg-[#EE2055] text-white shadow-2xs active:scale-98 disabled:opacity-50 disabled:pointer-events-none cursor-pointer transition-all"
             >
               <Sparkles className="w-4 h-4 mr-1.5" />
-              <span>{isUploading ? 'Uploading...' : isSubmitting ? 'Publishing...' : 'Share to Story'}</span>
+              <span>{isUploading ? 'Uploading...' : isSubmitting ? 'Publishing...' : 'Publish Story'}</span>
             </button>
           </div>
         </div>
