@@ -1,17 +1,35 @@
+# ENJ - local development stack.
+#
+# Two ways to run the API in Docker:
+#
+#   1. Docker + Neon (recommended for matching production)
+#      The API container connects to the Neon database from apps/api/.env.
+#        docker compose up api
+#
+#   2. Docker + local Postgres (fast, offline, isolated)
+#      Start the bundled Postgres and point the API at it:
+#        docker compose --profile local up
+#
+# The DATABASE_URL in apps/api/.env wins. The `db` service is only started
+# with the `local` profile, so it never conflicts with an external database.
+
 services:
   api:
     build:
       context: ./apps/api
       dockerfile: Dockerfile
     container_name: enj-api
+    restart: unless-stopped
     ports:
       - "4001:4001"
     environment:
       PORT: 4001
-      DATABASE_URL: postgresql://enj_user:enj_password@db:5432/enj_db
-      FRONTEND_URL: http://localhost:3000
-      BETTER_AUTH_URL: http://localhost:4001
-      BETTER_AUTH_SECRET: dev-secret-change-in-production
+      NODE_ENV: development
+      # Falls back to the bundled Postgres when no .env DATABASE_URL is set.
+      DATABASE_URL: ${DATABASE_URL:-postgresql://enj_user:enj_password@db:5432/enj_db}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:4001}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-dev-secret-change-in-production}
       # Cloudflare R2 (leave empty to keep media on the uploads volume)
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
       R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
@@ -19,15 +37,21 @@ services:
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
       R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
       R2_ENDPOINT: ${R2_ENDPOINT:-}
-    depends_on:
-      db:
-        condition: service_healthy
     volumes:
+      # Uploaded media survives a container restart.
       - uploads_data:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
+  # Local Postgres - only started with `--profile local`.
   db:
     image: postgres:17
     container_name: enj-db
+    profiles: ["local"]
     restart: unless-stopped
     environment:
       POSTGRES_USER: enj_user
@@ -41,7 +65,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U enj_user -d enj_db"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
 volumes:
   enj_postgres_data:

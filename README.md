@@ -66,11 +66,78 @@ always points at the right API host.
 |-------|-----------|
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4 |
 | Backend | Express 5, TypeScript, Node.js 22 |
-| Database | PostgreSQL 17 via Prisma ORM |
+| Database | PostgreSQL (Neon, pooled) via Prisma ORM |
 | Auth | BetterAuth (email/password, cookie sessions) |
-| File Upload | Multer + Cloudflare R2 (S3 compatible, presigned direct uploads) |
-| Deployment | Railway (API) + Vercel (Frontend) |
-| Containerization | Docker + Docker Compose |
+| Real-time | Socket.IO |
+| File Upload | Multer + Cloudflare R2 (S3 compatible, presigned direct uploads; local disk fallback) |
+| Deployment | Heroku (API) + Vercel (Frontend) |
+| Containerization | Docker + Docker Compose (API only) |
+
+---
+
+## Database: Docker Postgres vs Neon
+
+**Short answer: use Neon for the database, and use Docker only to run the API
+container.** You can already do this today - `docker compose up api` starts the
+API in a container and connects it to the Neon database from
+`apps/api/.env`.
+
+| | Docker Postgres | Neon (recommended) |
+|---|---|---|
+| Setup | install + run a container | create a project, copy the URL |
+| Production parity | none - prod is Neon | exact same database |
+| Backups / PITR | you do it yourself | included |
+| Branching for features | none | instant copy of the schema + data |
+| Connection pooling | you configure it | built in (pooled endpoint) |
+| Works offline | yes | no |
+| Load testing | easier - no network limits | limited by the plan |
+
+### The recommended setup
+
+```
+apps/api/.env   ->  DATABASE_URL=postgresql://...neon.tech/...   (Neon pooled)
+docker compose  ->  runs the API in a container against that Neon database
+```
+
+```bash
+# API in Docker, database in Neon (uses apps/api/.env)
+docker compose up api --build
+```
+
+### The fully local alternative
+
+If you need to work without a network (offline, or a heavy load test):
+
+```bash
+# starts the bundled Postgres too
+docker compose --profile local up --build
+```
+
+For that to work, point `DATABASE_URL` at the bundled database:
+
+```
+DATABASE_URL=postgresql://enj_user:enj_password@db:5432/enj_db
+```
+
+### Neon branches (recommended for feature work)
+
+Neon can clone the database in a second, which means every feature branch gets
+its own database and its own migrations:
+
+```bash
+neon branches create --name feature/my-branch
+# copy the branch URL into apps/api/.env, run the migrations, work freely
+neon branches promote feature/my-branch   # when the feature ships
+```
+
+This is the main reason to stay on Neon instead of a local Postgres - it
+removes the "did the migration work?" question entirely.
+
+> **Note:** use the *pooled* connection string for the app and the *direct*
+> one for migrations. Prisma's `migrate deploy` needs a direct connection
+> because advisory locks do not work through a transaction pooler. In the
+> `DATABASE_URL` you use for the app, keep `?sslmode=require` and, if Neon
+> gives you a `-pooler` host, run the migrations with the direct URL.
 
 ---
 
@@ -79,7 +146,8 @@ always points at the right API host.
 ### Prerequisites
 
 - [Node.js](https://nodejs.org/) 22+
-- [Docker](https://www.docker.com/) (for PostgreSQL)
+- [Docker](https://www.docker.com/) (optional - only to run the API in a container)
+- A Neon project (or a local Postgres) for the database
 - [pnpm](https://pnpm.io/) or npm
 
 ### 1. Clone the repository
@@ -89,16 +157,22 @@ git clone https://github.com/muradbzuneh/CodeAlpha_Enj.git
 cd CodeAlpha_Enj
 ```
 
-### 2. Start the database
+### 2. Point the app at a database
 
-```bash
-docker compose up -d db
+Create a Neon project and copy the **pooled** connection string into
+`apps/api/.env`:
+
+```
+DATABASE_URL=postgresql://<user>:<password>@<host>.neon.tech/<db>?sslmode=require
 ```
 
-This starts PostgreSQL on `localhost:5432` with:
-- **User:** `enj_user`
-- **Password:** `enj_password`
-- **Database:** `enj_db`
+Prefer to stay local? Start the bundled Postgres instead:
+
+```bash
+docker compose --profile local up -d db
+```
+
+It listens on `localhost:5432` with **enj_user** / **enj_password** / **enj_db**.
 
 ### 3. Set up the backend
 
@@ -106,7 +180,7 @@ This starts PostgreSQL on `localhost:5432` with:
 cd apps/api
 cp .env.example .env
 npm install
-npx prisma migrate dev
+npx prisma migrate deploy
 npx prisma generate
 npm run dev
 ```
