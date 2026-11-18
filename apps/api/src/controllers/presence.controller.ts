@@ -39,20 +39,24 @@ export async function getPresence(req: Request, res: Response) {
             username: true,
             image: true,
             lastSeenAt: true,
+            settings: { select: { showActivityStatus: true } },
           },
         })
       : [];
 
     return res.json({
       status: "success",
-      data: users.map((u) => ({
-        id: u.id,
-        name: u.name,
-        username: u.username,
-        image: u.image,
-        online: online.has(u.id) || isOnline(u.id),
-        lastSeenAt: u.lastSeenAt ? u.lastSeenAt.toISOString() : null,
-      })),
+      data: users.map((u) => {
+        const sharesActivity = u.settings?.showActivityStatus !== false;
+        return {
+          id: u.id,
+          name: u.name,
+          username: u.username,
+          image: u.image,
+          online: sharesActivity && (online.has(u.id) || isOnline(u.id)),
+          lastSeenAt: sharesActivity && u.lastSeenAt ? u.lastSeenAt.toISOString() : null,
+        };
+      }),
     });
   } catch (error) {
     console.error("GET PRESENCE ERROR:", error);

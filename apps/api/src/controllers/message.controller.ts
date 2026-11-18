@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { canMessage } from "../lib/privacy.js";
 import {
   SOCKET_EVENTS,
   emitToConversation,
@@ -169,6 +170,14 @@ export async function createConversation(req: Request, res: Response) {
       return res.status(404).json({ status: "error", message: "User not found" });
     }
 
+    // Respect the recipient's "who can message me" privacy setting.
+    if (!(await canMessage(currentUser.id, participantId))) {
+      return res.status(403).json({
+        status: "error",
+        message: "This account is not accepting messages from you",
+      });
+    }
+
     const myParticipations = await prisma.conversationParticipant.findMany({
       where: { userId: currentUser.id },
       select: { conversationId: true },
@@ -284,6 +293,20 @@ export async function sendMessage(req: Request, res: Response) {
     });
     if (!participant) {
       return res.status(403).json({ status: "error", message: "Not a participant" });
+    }
+
+    // A block or a "no messages" setting ends the conversation for both sides.
+    const others = await prisma.conversationParticipant.findMany({
+      where: { conversationId, userId: { not: currentUser.id } },
+      select: { userId: true },
+    });
+    for (const other of others) {
+      if (!(await canMessage(currentUser.id, other.userId))) {
+        return res.status(403).json({
+          status: "error",
+          message: "You can no longer send messages in this conversation",
+        });
+      }
     }
 
     const message = await prisma.message.create({

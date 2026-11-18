@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { attachFollowState } from "../lib/follow-state.js";
+import { visiblePostWhere } from "../lib/privacy.js";
 import { feedQuerySchema } from "../schemas/post.schema.js";
 
 export async function getPersonalizedFeed(
@@ -56,8 +57,14 @@ export async function getPersonalizedFeed(
     }
 
     const where = {
-      ...(authorIds ? { authorId: { in: authorIds } } : {}),
-      ...(media === "only" ? { mediaUrl: { not: null } } : {}),
+      AND: [
+        {
+          ...(authorIds ? { authorId: { in: authorIds } } : {}),
+          ...(media === "only" ? { mediaUrl: { not: null } } : {}),
+        },
+        // Private accounts and blocks are enforced on every feed request.
+        await visiblePostWhere(currentUser?.id),
+      ],
     };
 
     const [posts, total] = await Promise.all([

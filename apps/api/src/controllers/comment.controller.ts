@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 
 import { prisma } from "../lib/prisma.js";
+import { canComment } from "../lib/privacy.js";
 import { createAndEmitNotification } from "../lib/socket.js";
 import {
   commentIdSchema,
@@ -35,6 +36,14 @@ export async function createComment(req: Request, res: Response) {
       return res.status(404).json({
         status: "error",
         message: "Post not found",
+      });
+    }
+
+    // The author decides who may comment; blocks end it in both directions.
+    if (!(await canComment(user.id, post.authorId))) {
+      return res.status(403).json({
+        status: "error",
+        message: "You cannot comment on this post",
       });
     }
 

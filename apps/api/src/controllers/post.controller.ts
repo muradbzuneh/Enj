@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { attachFollowState } from "../lib/follow-state.js";
 import { releaseMediaByUrl } from "../lib/media-assets.js";
+import { visiblePostWhere } from "../lib/privacy.js";
 import { emitNewPostToFollowers } from "../lib/socket.js";
 import { extractAndSaveHashtags, removeHashtags } from "../lib/hashtags.js";
 import {
@@ -107,7 +108,13 @@ export async function getPosts(req: Request, res: Response) {
       authorId = target?.id;
     }
 
-    const where = authorId ? { authorId } : {};
+    const where = {
+      AND: [
+        authorId ? { authorId } : {},
+        // Private accounts stay visible only to their followers.
+        await visiblePostWhere(currentUser?.id),
+      ],
+    };
 
     const [posts, total] = await Promise.all([
       prisma.post.findMany({

@@ -16,10 +16,16 @@ model User {
   emailVerified Boolean   @default(false)
   image         String?
   bannerUrl     String?
+  /// Optional public profile links shown on the profile header.
+  website       String?
+  location      String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
+  settings      UserSettings?
+  blocks        Block[] @relation("UserBlocks")
+  blockedBy     Block[] @relation("UserBlockedBy")
 
   posts    Post[]
   comments Comment[]
@@ -69,6 +75,62 @@ model MediaAsset {
   @@index([userId])
   @@index([url])
   @@map("media_asset")
+}
+
+/// Per-user account preferences. A row is created lazily the first time the
+/// settings are read, so existing accounts keep working with the defaults.
+model UserSettings {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Privacy
+  /// When true, only accepted followers can see the user's posts.
+  privateAccount     Boolean @default(false)
+  /// "everyone" | "followers" | "no_one"
+  whoCanMessage      String  @default("everyone")
+  /// "everyone" | "followers" | "no_one"
+  whoCanComment      String  @default("everyone")
+  showActivityStatus Boolean @default(true)
+  allowMentions      Boolean @default(true)
+  allowTags          Boolean @default(true)
+
+  // Notifications
+  notifyLikes     Boolean @default(true)
+  notifyComments  Boolean @default(true)
+  notifyFollows   Boolean @default(true)
+  notifyMessages  Boolean @default(true)
+  notifyMentions  Boolean @default(true)
+  notifyStories   Boolean @default(true)
+  /// While quiet hours are on, notifications are still recorded but no live
+  /// toast or badge pulse is pushed to the device.
+  quietHoursEnabled Boolean @default(false)
+  quietHoursStart   String  @default("22:00")
+  quietHoursEnd     String  @default("07:00")
+
+  // Media & playback
+  autoplayVideos Boolean @default(true)
+  /// Loads videos on demand - saves mobile data.
+  dataSaver      Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("user_settings")
+}
+
+/// A one-way block. Blocking hides content in both directions for the pair.
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  blocker   User     @relation("UserBlocks", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("UserBlockedBy", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("block")
 }
 
 model Session {

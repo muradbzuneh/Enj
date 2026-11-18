@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { isBlockedBetween } from "../lib/privacy.js";
 import { createAndEmitNotification } from "../lib/socket.js";
 
 export async function followUser(req: Request, res: Response) {
@@ -30,6 +31,14 @@ export async function followUser(req: Request, res: Response) {
       return res.status(404).json({
         status: "error",
         message: "User not found",
+      });
+    }
+
+    // A block prevents following in both directions.
+    if (await isBlockedBetween(currentUser.id, userId)) {
+      return res.status(403).json({
+        status: "error",
+        message: "You cannot follow this account",
       });
     }
 

@@ -26,6 +26,20 @@ export const updateProfileSchema = z.object({
     .nullable(),
   image: z.string().optional().nullable(),
   bannerUrl: z.string().optional().nullable(),
+  website: z
+    .string()
+    .trim()
+    .max(120, "Website is too long")
+    .url("Website must be a valid URL")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  location: z
+    .string()
+    .trim()
+    .max(60, "Location must contain at most 60 characters")
+    .optional()
+    .nullable(),
 });
 
 export const usernameCheckSchema = z.object({

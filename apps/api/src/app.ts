@@ -16,6 +16,7 @@ import { messageRouter } from "./routes/message.routes.js";
 import { exploreRouter } from "./routes/explore.routes.js";
 import { bookmarkRouter } from "./routes/bookmark.routes.js";
 import { presenceRouter } from "./routes/presence.routes.js";
+import { settingsRouter } from "./routes/settings.routes.js";
 import path from "path";
 import fs from "fs";
 export const app = express();
@@ -72,6 +73,7 @@ app.use("/api", followRouter);
 app.use("/api", profileRouter);
 app.use("/api/feed", feedRouter);
 app.use("/api", likeRouter);
+app.use("/api", settingsRouter);
 
 app.get("/api/health", (req, res) => {
   res.json({

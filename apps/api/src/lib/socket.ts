@@ -15,6 +15,8 @@ import type { Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import { prisma } from "./prisma.js";
 import { auth } from "./auth.js";
+import { canMessage } from "./privacy.js";
+import { ensureUserSettings, isInQuietHours, notificationPreferenceFor } from "./settings.js";
 
 /* ------------------------------------------------------------------ */
 /* Event names (shared with the frontend)                              */
@@ -204,7 +206,7 @@ export function attachSocketServer(httpServer: HttpServer) {
     next();
   });
 
-  io.on("connection", (socket) => {
+  io.on("connection", async (socket) => {
     const userId = socket.data.userId as string;
 
     /* ---------------- presence ---------------- */
@@ -212,18 +214,33 @@ export function attachSocketServer(httpServer: HttpServer) {
     const count = (presence.get(userId) ?? 0) + 1;
     presence.set(userId, count);
     lastSeen.set(userId, Date.now());
-    void prisma.user
-      .update({ where: { id: userId }, data: { lastSeenAt: new Date() } })
-      .catch(() => undefined);
+
+    const ownSettings = await ensureUserSettings(userId).catch(() => null);
+    const sharesActivity = ownSettings?.showActivityStatus !== false;
+
+    if (sharesActivity) {
+      void prisma.user
+        .update({ where: { id: userId }, data: { lastSeenAt: new Date() } })
+        .catch(() => undefined);
+    }
 
     socket.join(`user:${userId}`);
 
     // Tell the people this user follows (and the followers) that they are online.
-    void broadcastPresence(userId, true);
+    if (sharesActivity) void broadcastPresence(userId, true);
+
+    // Users who hid their activity status are left out of the online list.
+    const hiddenPresence = await prisma.userSettings
+      .findMany({
+        where: { showActivityStatus: false },
+        select: { userId: true },
+      })
+      .catch(() => [] as { userId: string }[]);
+    const hiddenIds = new Set(hiddenPresence.map((row) => row.userId));
 
     socket.emit(SOCKET_EVENTS.READY, {
       userId,
-      online: getOnlineUserIds(),
+      online: getOnlineUserIds().filter((id) => !hiddenIds.has(id)),
       serverTime: Date.now(),
     });
 
@@ -245,6 +262,16 @@ export function attachSocketServer(httpServer: HttpServer) {
 
         if (!participant) {
           return ack?.({ ok: false, error: "Not a participant of this conversation" });
+        }
+
+        // Respect blocks and the recipient's "who can message me" setting.
+        for (const recipientId of await getParticipantIds(conversationId, userId)) {
+          if (!(await canMessage(userId, recipientId))) {
+            return ack?.({
+              ok: false,
+              error: "You can no longer send messages in this conversation",
+            });
+          }
         }
 
         const message = await prisma.message.create({
@@ -408,16 +435,20 @@ export function attachSocketServer(httpServer: HttpServer) {
 
     /* ---------------- disconnect ---------------- */
 
-    socket.on("disconnect", () => {
+    socket.on("disconnect", async () => {
       const remaining = (presence.get(userId) ?? 1) - 1;
 
       if (remaining <= 0) {
         presence.delete(userId);
         lastSeen.set(userId, Date.now());
-        void prisma.user
-          .update({ where: { id: userId }, data: { lastSeenAt: new Date() } })
-          .catch(() => undefined);
-        void broadcastPresence(userId, false);
+
+        const settings = await ensureUserSettings(userId).catch(() => null);
+        if (settings?.showActivityStatus !== false) {
+          void prisma.user
+            .update({ where: { id: userId }, data: { lastSeenAt: new Date() } })
+            .catch(() => undefined);
+          void broadcastPresence(userId, false);
+        }
       } else {
         presence.set(userId, remaining);
       }
@@ -468,6 +499,15 @@ export async function createAndEmitNotification(input: {
   postId?: string | null;
 }) {
   try {
+    // The recipient decides which notifications they want. A disabled type is
+    // not stored at all, so the bell never fills up with unwanted entries.
+    const settings = await ensureUserSettings(input.userId);
+    const preference = notificationPreferenceFor(input.type);
+
+    if (preference && settings[preference] === false) {
+      return null;
+    }
+
     const notification = await prisma.notification.create({
       data: {
         type: input.type,
@@ -482,10 +522,14 @@ export async function createAndEmitNotification(input: {
       },
     });
 
-    emitToUser(input.userId, SOCKET_EVENTS.NOTIFICATION_NEW, {
-      ...notification,
-      createdAt: notification.createdAt.toISOString(),
-    });
+    // During quiet hours the notification is still saved, but nothing is
+    // pushed to the device - it shows up next time the bell is opened.
+    if (!isInQuietHours(settings)) {
+      emitToUser(input.userId, SOCKET_EVENTS.NOTIFICATION_NEW, {
+        ...notification,
+        createdAt: notification.createdAt.toISOString(),
+      });
+    }
 
     return notification;
   } catch (error) {
@@ -529,6 +573,14 @@ export async function emitNewPostToFollowers(post: {
  */
 async function broadcastPresence(userId: string, online: boolean) {
   try {
+    const settings = await prisma.userSettings.findUnique({
+      where: { userId },
+      select: { showActivityStatus: true },
+    });
+
+    // Hidden activity status means no presence updates at all.
+    if (settings && settings.showActivityStatus === false) return;
+
     const related = await prisma.follow.findMany({
       where: { OR: [{ followerId: userId }, { followingId: userId }] },
       select: { followerId: true, followingId: true },

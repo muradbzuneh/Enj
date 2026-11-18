@@ -23,6 +23,8 @@ export async function getProfile(req: Request, res: Response) {
         bio: true,
         image: true,
         bannerUrl: true,
+        website: true,
+        location: true,
         createdAt: true,
         lastSeenAt: true,
         _count: {
@@ -71,7 +73,7 @@ export async function getProfile(req: Request, res: Response) {
 export async function updateProfile(req: Request, res: Response) {
   try {
     const currentUser = res.locals.session.user;
-    const { name, username, bio, image, bannerUrl } = req.body;
+    const { name, username, bio, image, bannerUrl, website, location } = req.body;
 
     const updateData: Record<string, unknown> = {};
 
@@ -79,6 +81,8 @@ export async function updateProfile(req: Request, res: Response) {
     if (bio !== undefined) updateData.bio = bio || null;
     if (image !== undefined) updateData.image = image;
     if (bannerUrl !== undefined) updateData.bannerUrl = bannerUrl;
+    if (website !== undefined) updateData.website = website || null;
+    if (location !== undefined) updateData.location = location || null;
 
     if (username !== undefined) {
       const normalized = username.toLowerCase();
@@ -127,6 +131,9 @@ export async function updateProfile(req: Request, res: Response) {
         bio: true,
         image: true,
         email: true,
+        bannerUrl: true,
+        website: true,
+        location: true,
         createdAt: true,
         _count: {
           select: { posts: true, followers: true, following: true },
