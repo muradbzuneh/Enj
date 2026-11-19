@@ -38,9 +38,37 @@ model User {
   conversations ConversationParticipant[]
   messages Message[]
   bookmarks Bookmark[]
+  /// Every file this user uploaded (Cloudflare R2 or local disk).
+  mediaAssets MediaAsset[]
 
   @@unique([email])
   @@map("user")
+}
+
+/// Registry of uploaded media.
+///
+/// Storing the object key (not only the public URL) makes it possible to
+/// delete the real file from R2 when a post is deleted or its media replaced.
+model MediaAsset {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Object key inside the bucket (or the file name for local storage).
+  key        String @unique
+  url        String
+  provider   String @default("r2")
+  kind       String @default("image")
+  mimeType   String?
+  size       Int?
+  /// Set when the browser uploads directly to R2 and confirms completion.
+  verifiedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([url])
+  @@map("media_asset")
 }
 
 model Session {
