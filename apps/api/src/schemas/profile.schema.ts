@@ -24,8 +24,8 @@ export const updateProfileSchema = z.object({
     .max(200, "Bio must contain at most 200 characters")
     .optional()
     .nullable(),
-  image: z.string().optional(),
-  bannerUrl: z.string().optional(),
+  image: z.string().optional().nullable(),
+  bannerUrl: z.string().optional().nullable(),
 });
 
 export const usernameCheckSchema = z.object({

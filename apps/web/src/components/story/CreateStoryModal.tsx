@@ -16,6 +16,7 @@ import { Avatar } from '../ui/Avatar';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
+import { uploadFile } from '../../lib/upload';
 import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
 import type { Story } from '../../types';
 
@@ -58,12 +59,13 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlInputValue, setUrlInputValue] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
 
-  const handleFileUpload = (file: File) => {
+  const handleFileUpload = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       showToast('Please upload a valid image file (media)', 'error');
       return;
@@ -73,15 +75,18 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const result = e.target?.result as string;
-      if (result) {
-        setMediaUrl(result);
-        showToast('Photo attached to story', 'success');
-      }
-    };
-    reader.readAsDataURL(file);
+    // Upload to R2 (or the local fallback) instead of inlining a base64 data
+    // URL in the database - a story photo can easily be several megabytes.
+    setIsUploading(true);
+    try {
+      const { url } = await uploadFile(file);
+      setMediaUrl(url);
+      showToast('Photo attached to story', 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to upload photo', 'error');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -415,17 +420,17 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
 
           {/* Action Buttons */}
           <div className="pt-5 border-t border-slate-100 dark:border-[#262a32] flex items-center justify-end gap-2.5">
-            <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
+            <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting || isUploading}>
               Cancel
             </Button>
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={isSubmitting || (!textContent.trim() && !mediaUrl)}
+              disabled={isSubmitting || isUploading || (!textContent.trim() && !mediaUrl)}
               className="inline-flex items-center justify-center font-semibold text-sm px-4 py-2 rounded-xl bg-[#FF3366] hover:bg-[#EE2055] text-white shadow-2xs active:scale-98 disabled:opacity-50 disabled:pointer-events-none cursor-pointer transition-all"
             >
               <Sparkles className="w-4 h-4 mr-1.5" />
-              <span>{isSubmitting ? 'Publishing...' : 'Share to Story'}</span>
+              <span>{isUploading ? 'Uploading...' : isSubmitting ? 'Publishing...' : 'Share to Story'}</span>
             </button>
           </div>
         </div>
