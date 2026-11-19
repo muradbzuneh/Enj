@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 
 import { auth } from "../lib/auth.js";
 import { prisma } from "../lib/prisma.js";
+import { deleteStoredObject } from "../lib/storage.js";
 import { toHeaders } from "../lib/session.js";
 import { ensureUserSettings } from "../lib/settings.js";
 
@@ -380,6 +381,17 @@ export async function deleteAccount(req: Request, res: Response) {
       } catch {
         return res.status(401).json({ status: "error", message: "Incorrect password" });
       }
+    }
+
+    // The rows cascade from the user, but the objects in R2 do not - delete
+    // them first so deleting an account never leaves media behind.
+    const assets = await prisma.mediaAsset.findMany({
+      where: { userId: user.id },
+      select: { key: true },
+    });
+
+    for (const asset of assets) {
+      await deleteStoredObject(asset.key);
     }
 
     // All relations cascade from the user row (posts, messages, sessions...).
