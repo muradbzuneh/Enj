@@ -13,6 +13,13 @@ interface UploadConfig {
 
 const FALLBACK_MAX_BYTES = 20 * 1024 * 1024;
 
+/**
+ * Set when a direct upload fails (the usual cause is a missing bucket CORS
+ * rule for this origin). Later uploads in the same session skip the doomed
+ * presign + PUT attempt and go straight to the API multipart route.
+ */
+let directUploadBlocked = false;
+
 /** Cached /api/upload/config - storage never changes within a session. */
 let configPromise: Promise<UploadConfig | null> | null = null;
 
@@ -116,10 +123,11 @@ export async function uploadFile(file: File): Promise<UploadResult> {
   // Prefer the direct R2 upload. If the bucket is not configured, CORS blocks
   // the PUT, or anything else goes wrong, fall back to the API multipart route
   // so the user never loses an attachment.
-  if (config?.directUpload) {
+  if (config?.directUpload && !directUploadBlocked) {
     try {
       return await uploadDirect(file);
     } catch (error) {
+      directUploadBlocked = true;
       console.warn("[upload] direct upload failed, falling back to the API", error);
     }
   }

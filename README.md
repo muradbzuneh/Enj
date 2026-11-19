@@ -311,6 +311,11 @@ a CORS policy that allows the frontend origin:
 ]
 ```
 
+If the deployed origin is missing from this policy, uploads still succeed via
+the API fallback - the file simply travels through the API instead of going
+straight to the bucket. Add every preview domain you use (or `https://*.vercel.app`)
+if you want direct uploads from preview deployments too.
+
 Uploads take the fast path: the browser asks `POST /api/upload/presign` for a
 short lived URL, PUTs the file straight to R2, then confirms with
 `POST /api/upload/complete` (which verifies the object and records it in
