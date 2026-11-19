@@ -68,7 +68,7 @@ always points at the right API host.
 | Backend | Express 5, TypeScript, Node.js 22 |
 | Database | PostgreSQL 17 via Prisma ORM |
 | Auth | BetterAuth (email/password, cookie sessions) |
-| File Upload | Multer (local storage) |
+| File Upload | Multer + Cloudflare R2 (S3 compatible, presigned direct uploads) |
 | Deployment | Railway (API) + Vercel (Frontend) |
 | Containerization | Docker + Docker Compose |
 
@@ -203,24 +203,55 @@ It is idempotent - running it again only adds what is missing.
 > script needs `tsx` (a dev dependency), so it is not part of the Heroku
 > release phase.
 
-**4. Durable media storage (recommended)**
+**4. Durable media storage (Cloudflare R2)**
 
 Heroku's filesystem is ephemeral - uploaded images and videos are wiped on
-every dyno restart. The API stores media in an S3 compatible bucket as soon as
-these config vars are set (works with AWS S3, Cloudflare R2, Supabase Storage,
-Backblaze B2 and MinIO):
+every dyno restart. Media is therefore stored in Cloudflare R2 through its S3
+compatible API. Set these config vars:
 
 | Variable | Notes |
 |----------|-------|
-| `S3_BUCKET` | Bucket name (required to enable remote storage) |
-| `S3_REGION` | Defaults to `auto` (correct for R2) |
-| `S3_ENDPOINT` | Required for R2 / MinIO / Supabase, omit for AWS |
-| `S3_ACCESS_KEY_ID` | |
-| `S3_SECRET_ACCESS_KEY` | |
-| `S3_PUBLIC_URL` | Public base URL the files are served from (CDN or public bucket) |
+| `CLOUDFLARE_ACCOUNT_ID` | Dashboard → R2 → account id (32 characters) |
+| `R2_BUCKET_NAME` | Bucket name, e.g. `enj-media` |
+| `R2_ACCESS_KEY_ID` | R2 API token → Access Key ID |
+| `R2_SECRET_ACCESS_KEY` | R2 API token → Secret Access Key |
+| `R2_PUBLIC_URL` | `https://pub-xxxx.r2.dev` or a custom domain, no trailing slash |
+| `R2_ENDPOINT` | Optional, defaults to `https://<account>.r2.cloudflarestorage.com` |
 
-Without them the API falls back to the local `uploads/` folder, which is fine
-for development but loses media on every restart.
+The API token needs **Object Read & Write** on the bucket. Enable public access
+for the bucket (or attach a custom domain) so `R2_PUBLIC_URL` resolves, and add
+a CORS policy that allows the frontend origin:
+
+```json
+[
+  {
+    "AllowedOrigins": [
+      "http://localhost:3000",
+      "https://code-alpha-enj-web.vercel.app"
+    ],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Uploads take the fast path: the browser asks `POST /api/upload/presign` for a
+short lived URL, PUTs the file straight to R2, then confirms with
+`POST /api/upload/complete` (which verifies the object and records it in
+`media_asset`). If direct upload is unavailable - storage not configured, CORS
+not set up, offline - the client automatically falls back to the multipart
+`POST /api/upload` route, which streams through the API to the same bucket.
+
+Deleting a post/story or replacing its media also deletes the object from R2
+(`media_asset` keeps the object key for exactly this reason). Without R2
+credentials the API falls back to the local `uploads/` folder, which is fine
+for development.
+
+S3 compatible providers (AWS S3, Supabase, Backblaze, MinIO) still work via the
+`S3_*` variables; the `R2_*` names take precedence.
+
 
 **5. Deploy**
 
@@ -236,8 +267,8 @@ timeouts). Verify with:
 curl https://<app>.herokuapp.com/api/health
 ```
 
-> **Note:** Heroku's filesystem is ephemeral. Uploaded media is lost on every
-> dyno restart - add S3/Cloudinary for durable uploads.
+> **Note:** set the `R2_*` config vars before deploying. Without them uploads
+> land on the ephemeral dyno filesystem and disappear on the next restart.
 
 ### Vercel (Frontend)
 
@@ -376,7 +407,10 @@ CodeAlpha_Enj/
 ### Upload
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/upload` | Upload file (multipart) |
+| GET | `/api/upload/config` | Storage mode and limits (public) |
+| POST | `/api/upload/presign` | Presigned R2 URL for a direct browser upload |
+| POST | `/api/upload/complete` | Verify the direct upload and record it |
+| POST | `/api/upload` | Upload file (multipart fallback) |
 
 ---
 
