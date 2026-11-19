@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 
 import { prisma } from "../lib/prisma.js";
 import { attachFollowState } from "../lib/follow-state.js";
+import { releaseMediaByUrl } from "../lib/media-assets.js";
 import { emitNewPostToFollowers } from "../lib/socket.js";
 import { extractAndSaveHashtags, removeHashtags } from "../lib/hashtags.js";
 import {
@@ -291,6 +292,7 @@ export async function updatePost(req: Request, res: Response) {
       select: {
         id: true,
         authorId: true,
+        mediaUrl: true,
       },
     });
 
@@ -342,6 +344,11 @@ export async function updatePost(req: Request, res: Response) {
       await extractAndSaveHashtags(post.id, updatedPost.content);
     }
 
+    // Replacing or removing the media also removes the old object from R2.
+    if (post.mediaUrl && post.mediaUrl !== updatedPost.mediaUrl) {
+      await releaseMediaByUrl(post.mediaUrl, user.id);
+    }
+
     return res.json({
       status: "success",
       data: updatedPost,
@@ -377,6 +384,7 @@ export async function deletePost(req: Request, res: Response) {
       select: {
         id: true,
         authorId: true,
+        mediaUrl: true,
       },
     });
 
@@ -400,6 +408,9 @@ export async function deletePost(req: Request, res: Response) {
         id: post.id,
       },
     });
+
+    // Free the R2 object as well - the post that referenced it is gone.
+    await releaseMediaByUrl(post.mediaUrl, user.id);
 
     return res.status(204).send();
   } catch (error) {

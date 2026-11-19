@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { releaseMediaByUrl } from "../lib/media-assets.js";
 
 export async function getProfile(req: Request, res: Response) {
   try {
@@ -106,6 +107,16 @@ export async function updateProfile(req: Request, res: Response) {
       });
     }
 
+    // Remember the previous avatar/banner so the replaced R2 object can be
+    // deleted after the update succeeds.
+    const previous =
+      image !== undefined || bannerUrl !== undefined
+        ? await prisma.user.findUnique({
+            where: { id: currentUser.id },
+            select: { image: true, bannerUrl: true },
+          })
+        : null;
+
     const updated = await prisma.user.update({
       where: { id: currentUser.id },
       data: updateData,
@@ -123,10 +134,21 @@ export async function updateProfile(req: Request, res: Response) {
       },
     });
 
+    // Replacing (or removing) an avatar/banner frees the old object in R2.
+    if (image !== undefined && previous?.image && previous.image !== image) {
+      await releaseMediaByUrl(previous.image, currentUser.id);
+    }
+    if (
+      bannerUrl !== undefined &&
+      previous?.bannerUrl &&
+      previous.bannerUrl !== bannerUrl
+    ) {
+      await releaseMediaByUrl(previous.bannerUrl, currentUser.id);
+    }
+
     return res.json({ status: "success", data: updated });
   } catch (error) {
     console.error("UPDATE PROFILE ERROR:", error);
-
     if (
       error &&
       typeof error === "object" &&

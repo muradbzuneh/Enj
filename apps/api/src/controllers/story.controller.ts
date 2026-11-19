@@ -1,10 +1,40 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { releaseMediaByUrl } from "../lib/media-assets.js";
 
 const STORY_TTL_HOURS = 24;
 
+/**
+ * Stories disappear after 24 hours, but the row (and its R2 object) used to
+ * linger forever. This removes expired rows and frees their media. It runs in
+ * the background on reads, capped per call so it never slows a request down.
+ */
+async function purgeExpiredStories() {
+  try {
+    const expired = await prisma.story.findMany({
+      where: { expiresAt: { lt: new Date() } },
+      select: { id: true, authorId: true, mediaUrl: true },
+      take: 50,
+    });
+
+    if (expired.length === 0) return;
+
+    await prisma.story.deleteMany({
+      where: { id: { in: expired.map((story) => story.id) } },
+    });
+
+    for (const story of expired) {
+      await releaseMediaByUrl(story.mediaUrl, story.authorId);
+    }
+  } catch (error) {
+    console.error("PURGE STORIES ERROR:", error);
+  }
+}
+
 export async function getStories(req: Request, res: Response) {
   try {
+    void purgeExpiredStories();
+
     const currentUser = res.locals.session?.user;
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() - STORY_TTL_HOURS);
@@ -155,7 +185,7 @@ export async function deleteStory(req: Request, res: Response) {
 
     const story = await prisma.story.findUnique({
       where: { id: storyId },
-      select: { id: true, authorId: true },
+      select: { id: true, authorId: true, mediaUrl: true },
     });
 
     if (!story) {
@@ -173,6 +203,9 @@ export async function deleteStory(req: Request, res: Response) {
     }
 
     await prisma.story.delete({ where: { id: storyId } });
+
+    // Remove the uploaded photo/video from R2 as well.
+    await releaseMediaByUrl(story.mediaUrl, currentUser.id);
 
     return res.status(204).send();
   } catch (error) {
