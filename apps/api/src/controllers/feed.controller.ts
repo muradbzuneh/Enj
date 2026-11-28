@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { attachFollowState } from "../lib/follow-state.js";
+import { resolveAvailableMediaUrl } from "../lib/storage.js";
 import { feedQuerySchema } from "../schemas/post.schema.js";
 
 export async function getPersonalizedFeed(
@@ -97,8 +98,13 @@ export async function getPersonalizedFeed(
       }),
     ]);
 
+    const visiblePosts =
+      media === "only"
+        ? posts.filter((p) => Boolean(resolveAvailableMediaUrl(p.mediaUrl)))
+        : posts;
+
     const data = await attachFollowState(
-      posts.map((p) => ({
+      visiblePosts.map((p) => ({
         ...p,
         isLiked: currentUser ? (p as any).likes?.length > 0 : false,
         isBookmarked: currentUser ? (p as any).bookmarks?.length > 0 : false,

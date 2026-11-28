@@ -3,8 +3,8 @@ import type { User } from "@/types";
 
 interface MeResponse {
   status: string;
-  user: User;
-  session?: { id: string; expiresAt: string };
+  user: User | null;
+  session?: { id: string; expiresAt: string } | null;
 }
 
 export const authService = {
@@ -23,7 +23,7 @@ export const authService = {
       email,
       password,
     });
-    return res.user;
+    return (await this.getCurrentUser()) ?? res.user;
   },
 
   async signUp(
@@ -38,7 +38,7 @@ export const authService = {
       name,
       ...(username ? { username } : {}),
     });
-    return res.user;
+    return (await this.getCurrentUser()) ?? res.user;
   },
 
   async signOut(): Promise<void> {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ImageOff } from 'lucide-react';
 
 export interface MediaImageProps {
@@ -17,7 +17,11 @@ export interface MediaImageProps {
 export const MediaImage: React.FC<MediaImageProps> = ({ src, alt, className }) => {
   const [failed, setFailed] = useState(false);
 
-  if (failed) {
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
     return (
       <div
         className={`w-full h-full min-h-[120px] flex items-center justify-center gap-2 bg-slate-100 dark:bg-[#1a1d23] text-slate-400 dark:text-zinc-500 text-xs ${className ?? ''}`}
