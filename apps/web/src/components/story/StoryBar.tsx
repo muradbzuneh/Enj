@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { Plus, Sparkles, Eye } from 'lucide-react';
+import { Plus, Sparkles, Eye } from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { useAuth } from '../../context/AuthContext';
 import type { Story } from '../../types';
@@ -29,6 +29,39 @@ export const StoryBar: React.FC<StoryBarProps> = ({
   const myStories = user ? stories.filter((s) => s.authorId === user.id) : [];
   const otherStories = stories.filter((s) => !user || s.authorId !== user.id);
 
+  // Group other users' stories by author so each creator appears once in the tray,
+  // opening at their first unviewed story while preserving the global `stories` indices.
+  const groupedAuthors = React.useMemo(() => {
+    const byAuthor = new Map<
+      string,
+      { representative: Story; targetIndex: number; hasUnviewed: boolean; count: number }
+    >();
+
+    otherStories.forEach((story) => {
+      const globalIndex = stories.findIndex((s) => s.id === story.id);
+      const unviewed = !story.isViewed;
+      const existing = byAuthor.get(story.authorId);
+
+      if (!existing) {
+        byAuthor.set(story.authorId, {
+          representative: story,
+          targetIndex: globalIndex >= 0 ? globalIndex : 0,
+          hasUnviewed: unviewed,
+          count: 1,
+        });
+      } else {
+        existing.count += 1;
+        if (unviewed && !existing.hasUnviewed) {
+          existing.hasUnviewed = true;
+          existing.representative = story;
+          existing.targetIndex = globalIndex >= 0 ? globalIndex : existing.targetIndex;
+        }
+      }
+    });
+
+    return Array.from(byAuthor.values());
+  }, [otherStories, stories]);
+
   return (
     <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-3.5 sm:p-4 shadow-xs transition-colors">
       <div className="flex items-center gap-3.5 overflow-x-auto pb-1 scrollbar-none select-none">
@@ -37,7 +70,14 @@ export const StoryBar: React.FC<StoryBarProps> = ({
           <div className="group relative">
             <button
               type="button"
-              onClick={myStories.length > 0 ? () => onOpenStory(myStories[0], 0) : onOpenCreateStory}
+              onClick={
+                myStories.length > 0
+                  ? () => {
+                      const idx = stories.findIndex((s) => s.id === myStories[0].id);
+                      onOpenStory(myStories[0], idx >= 0 ? idx : 0);
+                    }
+                  : onOpenCreateStory
+              }
               className="cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3366] rounded-full block"
               aria-label={myStories.length > 0 ? 'View your story' : 'Create new story'}
             >
@@ -83,15 +123,11 @@ export const StoryBar: React.FC<StoryBarProps> = ({
           )}
         </div>
 
-        {/* Community member stories */}
-        {otherStories.map((story, index) => {
-          const hasUnviewed = !story.isViewed;
-          // Actual index in combined array
-          const targetIndex = myStories.length > 0 ? index + 1 : index;
-
+        {/* Community member stories (grouped per creator) */}
+        {groupedAuthors.map(({ representative: story, targetIndex, hasUnviewed, count }) => {
           return (
             <button
-              key={story.id}
+              key={story.authorId}
               type="button"
               onClick={() => onOpenStory(story, targetIndex)}
               className="group flex flex-col items-center gap-1.5 shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3366] rounded-full"
@@ -116,6 +152,11 @@ export const StoryBar: React.FC<StoryBarProps> = ({
                       {story.moodEmoji}
                     </span>
                   )}
+                  {count > 1 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-slate-900/80 dark:bg-zinc-800 text-white text-[9px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-[#1a1d23]">
+                      {count}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -127,7 +168,7 @@ export const StoryBar: React.FC<StoryBarProps> = ({
         })}
 
         {/* Quick prompt if list is short */}
-        {otherStories.length === 0 && (
+        {groupedAuthors.length === 0 && (
           <div className="flex items-center gap-2 pl-3 text-xs text-slate-400 dark:text-zinc-500 italic">
             <Sparkles className="w-3.5 h-3.5 text-[#FF3366]" />
             <span>Be the first to share a story today!</span>

@@ -7,6 +7,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { api } from '../services/api';
 import { apiClient, ensureApiBaseUrl } from '../lib/api/client';
+import type { AuthPromptReason, SidebarFeatureInfo } from '../lib/guest-auth';
 import type { User } from '../types';
 
 interface AuthContextType {
@@ -18,6 +19,11 @@ interface AuthContextType {
    * websocket handshake from another origin does not carry the session cookie.
    */
   sessionToken: string | null;
+  authPromptReason: AuthPromptReason | null;
+  authPromptFeature: SidebarFeatureInfo | null;
+  openAuthPrompt: (reason?: AuthPromptReason, feature?: SidebarFeatureInfo) => void;
+  closeAuthPrompt: () => void;
+  requireAuth: (reason?: AuthPromptReason, feature?: SidebarFeatureInfo) => boolean;
   signIn: (email: string, pass: string) => Promise<void>;
   signUp: (email: string, pass: string, name: string, username?: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -34,6 +40,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [authPromptReason, setAuthPromptReason] = useState<AuthPromptReason | null>(null);
+  const [authPromptFeature, setAuthPromptFeature] = useState<SidebarFeatureInfo | null>(null);
+
+  const openAuthPrompt = useCallback(
+    (reason: AuthPromptReason = 'general', feature?: SidebarFeatureInfo) => {
+      setAuthPromptReason(reason);
+      setAuthPromptFeature(feature ?? null);
+    },
+    [],
+  );
+
+  const closeAuthPrompt = useCallback(() => {
+    setAuthPromptReason(null);
+    setAuthPromptFeature(null);
+  }, []);
+
+  const requireAuth = useCallback(
+    (reason: AuthPromptReason = 'general', feature?: SidebarFeatureInfo) => {
+      if (user) return true;
+      setAuthPromptReason(reason);
+      setAuthPromptFeature(feature ?? null);
+      return false;
+    },
+    [user],
+  );
 
   /**
    * Fetches the raw session token.
@@ -158,6 +189,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         error,
         sessionToken,
+        authPromptReason,
+        authPromptFeature,
+        openAuthPrompt,
+        closeAuthPrompt,
+        requireAuth,
         signIn,
         signUp,
         signOut,

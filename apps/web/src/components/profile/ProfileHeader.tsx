@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { Calendar, Edit3, MessageSquare } from 'lucide-react';
+import { Calendar, Edit3, MessageSquare } from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { FollowButton } from './FollowButton';

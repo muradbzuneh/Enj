@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { UserPlus, UserCheck } from 'lucide-react';
+import { UserPlus, UserCheck } from '@/components/ui/icons';
 import { Button } from '../ui/Button';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -26,7 +26,7 @@ export const FollowButton: React.FC<FollowButtonProps> = ({
   size = 'sm',
   variant = 'default',
 }) => {
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const { showToast } = useToast();
   const [isFollowing, setIsFollowing] = useState(initialIsFollowing);
   const [isLoading, setIsLoading] = useState(false);
@@ -41,10 +41,7 @@ export const FollowButton: React.FC<FollowButtonProps> = ({
 
   const handleToggle = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!user) {
-      showToast('Please sign in to follow users', 'info');
-      return;
-    }
+    if (!requireAuth('follow')) return;
     if (isLoading) return;
 
     const prevState = isFollowing;

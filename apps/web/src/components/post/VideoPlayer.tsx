@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Play, Pause, Volume2, VolumeX, Maximize } from 'lucide-react';
+import { Play, Pause, Volume2, VolumeX, Maximize } from '@/components/ui/icons';
 
 export interface VideoPlayerProps {
   src: string;
@@ -8,6 +8,7 @@ export interface VideoPlayerProps {
   autoPlay?: boolean;
   loop?: boolean;
   muted?: boolean;
+  variant?: 'default' | 'reel';
 }
 
 function formatTime(seconds: number): string {
@@ -22,6 +23,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   autoPlay = false,
   loop = true,
   muted: initialMuted = false,
+  variant = 'default',
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -34,13 +36,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
+    setIsMuted(initialMuted);
+  }, [initialMuted]);
+
+  useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+    setCurrentTime(0);
     if (autoPlay) {
       video.play().catch(() => {});
       setIsPlaying(true);
     }
-  }, [autoPlay]);
+  }, [autoPlay, src]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -135,7 +142,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       <video
         ref={videoRef}
         src={src}
-        className="w-full h-full object-contain cursor-pointer"
+        className={`w-full h-full cursor-pointer ${
+          variant === 'reel' ? 'object-cover' : 'object-contain'
+        }`}
         loop={loop}
         playsInline
         preload="metadata"
@@ -152,6 +161,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           type="button"
           onClick={togglePlay}
           className="absolute inset-0 flex items-center justify-center z-10 cursor-pointer"
+          aria-label="Play video"
         >
           <div className="w-16 h-16 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center hover:bg-black/70 transition-colors">
             <Play className="w-7 h-7 text-white fill-white ml-1" />
@@ -159,44 +169,59 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         </button>
       )}
 
-      {/* Bottom controls overlay */}
-      <div
-        className={`absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent pt-8 pb-3 px-3 transition-opacity duration-300 ${
-          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-      >
-        {/* Progress bar */}
+      {variant === 'reel' ? (
+        /* Slim TikTok/IG style bottom playback progress bar */
         <div
           ref={progressRef}
-          className="w-full h-1.5 bg-white/20 rounded-full mb-3 cursor-pointer group/progress hover:h-2 transition-all"
           onMouseDown={handleProgressMouseDown}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-0 left-0 right-0 h-1.5 bg-white/20 z-30 cursor-pointer group/progress hover:h-2.5 transition-all"
         >
           <div
-            className="h-full bg-[#FF3366] rounded-full relative transition-all"
+            className="h-full bg-gradient-to-r from-[#FF3366] to-[#FFAA00] transition-all"
             style={{ width: `${progress}%` }}
+          />
+        </div>
+      ) : (
+        /* Bottom controls overlay */
+        <div
+          className={`absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent pt-8 pb-3 px-3 transition-opacity duration-300 ${
+            showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
+        >
+          {/* Progress bar */}
+          <div
+            ref={progressRef}
+            className="w-full h-1.5 bg-white/20 rounded-full mb-3 cursor-pointer group/progress hover:h-2 transition-all"
+            onMouseDown={handleProgressMouseDown}
           >
-            <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-[#FF3366] opacity-0 group-hover/progress:opacity-100 transition-opacity shadow-lg" />
+            <div
+              className="h-full bg-[#FF3366] rounded-full relative transition-all"
+              style={{ width: `${progress}%` }}
+            >
+              <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-[#FF3366] opacity-0 group-hover/progress:opacity-100 transition-opacity shadow-lg" />
+            </div>
           </div>
-        </div>
 
-        {/* Control buttons */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={togglePlay} className="text-white hover:text-[#FF3366] transition-colors cursor-pointer">
-              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-white" />}
+          {/* Control buttons */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={togglePlay} className="text-white hover:text-[#FF3366] transition-colors cursor-pointer">
+                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-white" />}
+              </button>
+              <button type="button" onClick={toggleMute} className="text-white hover:text-[#FF3366] transition-colors cursor-pointer">
+                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </button>
+              <span className="text-[11px] text-white/80 font-medium tabular-nums">
+                {formatTime(currentTime)} / {formatTime(duration)}
+              </span>
+            </div>
+            <button type="button" onClick={handleFullscreen} className="text-white hover:text-[#FF3366] transition-colors cursor-pointer">
+              <Maximize className="w-4 h-4" />
             </button>
-            <button type="button" onClick={toggleMute} className="text-white hover:text-[#FF3366] transition-colors cursor-pointer">
-              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-            <span className="text-[11px] text-white/80 font-medium tabular-nums">
-              {formatTime(currentTime)} / {formatTime(duration)}
-            </span>
           </div>
-          <button type="button" onClick={handleFullscreen} className="text-white hover:text-[#FF3366] transition-colors cursor-pointer">
-            <Maximize className="w-4 h-4" />
-          </button>
         </div>
-      </div>
+      )}
     </div>
   );
 };

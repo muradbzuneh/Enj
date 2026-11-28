@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Heart, MessageCircle, MoreHorizontal, Trash2, Edit3, Share2, Bookmark, Eye } from 'lucide-react';
+import { Heart, MessageCircle, MoreHorizontal, Trash2, Edit3, Share2, Bookmark, Eye } from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { Dropdown } from '../ui/Dropdown';
 import { FollowButton } from '../profile/FollowButton';
@@ -16,7 +16,7 @@ import { MediaImage } from './MediaImage';
 import { formatTimeAgo } from '../../lib/utils/date';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
+import { resolveMediaUrl, isVideoMediaUrl } from '../../lib/resolveMediaUrl';
 import { api } from '../../services/api';
 import type { Post } from '../../types';
 
@@ -32,14 +32,38 @@ export function formatCount(value: number): string {
   return `${m < 10 ? m.toFixed(1) : Math.round(m)}M`;
 }
 
-function renderContentWithHashtags(content: string, onHashtagClick: (tag: string) => void) {  const parts = content.split(/(#[\w\u0590-\u05FF]+)/g);
+function renderRichContent(
+  content: string,
+  onHashtagClick?: (tag: string) => void,
+  onProfileClick?: (username: string | null) => void,
+) {
+  const parts = content.split(/(#[\w\u0590-\u05FF]+|@[a-zA-Z0-9_]{3,30})/g);
   return parts.map((part, i) => {
-    if (part.startsWith('#')) {
+    if (part.startsWith('#') && onHashtagClick) {
       return (
         <button
           key={i}
           type="button"
-          onClick={(e) => { e.stopPropagation(); onHashtagClick(part); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onHashtagClick(part);
+          }}
+          className="text-[#FF3366] font-semibold hover:underline cursor-pointer"
+        >
+          {part}
+        </button>
+      );
+    }
+    if (part.startsWith('@') && onProfileClick) {
+      const username = part.slice(1);
+      return (
+        <button
+          key={i}
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onProfileClick(username);
+          }}
           className="text-[#FF3366] font-semibold hover:underline cursor-pointer"
         >
           {part}
@@ -69,7 +93,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   onEditClick,
   onHashtagClick,
 }) => {
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const { showToast } = useToast();
 
   const [isLiking, setIsLiking] = useState(false);
@@ -132,10 +156,7 @@ export const PostCard: React.FC<PostCardProps> = ({
 
   const handleLikeToggle = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!user) {
-      showToast('Please sign in to like posts', 'info');
-      return;
-    }
+    if (!requireAuth('like')) return;
     if (isLiking) return;
 
     // Optimistic UI update
@@ -195,10 +216,7 @@ export const PostCard: React.FC<PostCardProps> = ({
 
   const handleBookmark = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!user) {
-      showToast('Please sign in to bookmark posts', 'info');
-      return;
-    }
+    if (!requireAuth('bookmark')) return;
     setIsBookmarked((prev) => !prev);
     try {
       const res = await api.bookmarks.toggle(post.id);
@@ -304,15 +322,13 @@ export const PostCard: React.FC<PostCardProps> = ({
 
       {/* Post body */}
       <div className="mt-3 text-sm text-slate-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
-        {onHashtagClick
-          ? renderContentWithHashtags(post.content, onHashtagClick)
-          : post.content}
+        {renderRichContent(post.content, onHashtagClick, onProfileClick)}
       </div>
 
       {/* Attached Media */}
       {post.mediaUrl && (
         <div className="mt-3 overflow-hidden rounded-xl border border-slate-200/80 dark:border-[#2d333b] bg-slate-100 dark:bg-black/40">
-          {/\.(mp4|webm|ogg|mov|avi|mkv|quicktime)$/i.test(post.mediaUrl) || post.mediaUrl.includes('video') ? (
+          {isVideoMediaUrl(post.mediaUrl) ? (
             <VideoPlayer src={resolveMediaUrl(post.mediaUrl)} className="max-h-96" />
           ) : (
             <MediaImage

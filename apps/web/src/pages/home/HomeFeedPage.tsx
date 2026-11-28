@@ -10,12 +10,13 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { RefreshCw, AlertCircle, Sparkles, Plus, Users, Compass } from 'lucide-react';
+import { RefreshCw, AlertCircle, Plus, Users, Compass } from '@/components/ui/icons';
 import { StoryBar } from '../../components/story/StoryBar';
 import { CreateStoryModal } from '../../components/story/CreateStoryModal';
 import { StoryViewerModal } from '../../components/story/StoryViewerModal';
 import { PostComposer } from '../../components/post/PostComposer';
 import { PostCard } from '../../components/post/PostCard';
+import { GuestLandingView } from '../../components/home/GuestLandingView';
 import { PostSkeleton } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../context/AuthContext';
@@ -27,6 +28,7 @@ export interface HomeFeedPageProps {
   onProfileClick: (username: string | null) => void;
   onCommentClick: (post: Post) => void;
   onEditClick: (post: Post) => void;
+  onNavigate?: (path: string) => void;
   newlyCreatedPost?: Post | null;
   onHashtagClick?: (tag: string) => void;
 }
@@ -35,10 +37,11 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   onProfileClick,
   onCommentClick,
   onEditClick,
+  onNavigate,
   newlyCreatedPost,
   onHashtagClick,
 }) => {
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading, requireAuth } = useAuth();
   const { pendingPostCount, consumePendingPosts } = useSocket();
   const [posts, setPosts] = useState<Post[]>([]);
   const [stories, setStories] = useState<Story[]>([]);
@@ -58,6 +61,10 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   const hasMoreRef = useRef(true);
 
   const fetchFeedAndStories = useCallback(async (refresh = false) => {
+    if (!user) {
+      setIsLoading(false);
+      return;
+    }
     if (refresh) setIsRefreshing(true);
     else setIsLoading(true);
     setError(null);
@@ -78,14 +85,18 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [user?.id, feedFilter]);
+  }, [user, feedFilter]);
 
   useEffect(() => {
-    fetchFeedAndStories();
-  }, [fetchFeedAndStories]);
+    if (!isAuthLoading && user) {
+      fetchFeedAndStories();
+    } else if (!isAuthLoading && !user) {
+      setIsLoading(false);
+    }
+  }, [isAuthLoading, user, fetchFeedAndStories]);
 
   const loadMore = useCallback(async () => {
-    if (isLoadingMore || !hasMoreRef.current) return;
+    if (!user || isLoadingMore || !hasMoreRef.current) return;
     setIsLoadingMore(true);
     try {
       const nextPage = pageRef.current + 1;
@@ -142,9 +153,18 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
     setStories((prev) => prev.filter((s) => s.id !== storyId));
   };
 
+  const handleOpenCreateStory = () => {
+    if (!requireAuth('story')) return;
+    setIsCreateStoryOpen(true);
+  };
+
   // The backend already scopes the response to the active tab:
   // "for-you" returns every post, "following" only the followed creators.
   const displayedPosts = posts;
+
+  if (!isAuthLoading && !user) {
+    return <GuestLandingView onNavigate={onNavigate} />;
+  }
 
   return (
     <div className="space-y-5">
@@ -164,7 +184,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setIsCreateStoryOpen(true)}
+            onClick={handleOpenCreateStory}
             className="gap-1.5 border-[#FF3366]/30 text-[#FF3366] hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -190,7 +210,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
       <StoryBar
         stories={stories}
         onOpenStory={handleOpenStory}
-        onOpenCreateStory={() => setIsCreateStoryOpen(true)}
+        onOpenCreateStory={handleOpenCreateStory}
       />
 
       {/* Main Post Composer */}
@@ -243,7 +263,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
             }}
             className="w-full flex items-center justify-center gap-2 rounded-full bg-[#FF3366] text-white text-xs font-bold py-2.5 shadow-xs hover:bg-[#EE2055] active:scale-[0.99] transition-all cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <RefreshCw className="w-3.5 h-3.5" />
             {pendingPostCount} new post{pendingPostCount > 1 ? 's' : ''} - show now
           </button>
         )}
@@ -276,7 +296,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
         ) : displayedPosts.length === 0 ? (
           <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-10 text-center shadow-xs space-y-3 transition-colors">
             <div className="w-12 h-12 rounded-full bg-rose-50 dark:bg-[#22272e] flex items-center justify-center mx-auto text-[#FF3366]">
-              <Sparkles className="w-6 h-6" />
+              <Compass className="w-6 h-6" />
             </div>
             <h3 className="text-base font-bold text-slate-900 dark:text-[#f3f4f6]">
               {activeTab === 'following'

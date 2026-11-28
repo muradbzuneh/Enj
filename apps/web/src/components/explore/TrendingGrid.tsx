@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Heart, MessageCircle, Loader2, RefreshCw, Play, Video } from 'lucide-react';
+import { Heart, MessageCircle, Loader2, RefreshCw, Play } from '@/components/ui/icons';
 import { api } from '../../services/api';
-import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
+import { resolveMediaUrl, isVideoMediaUrl } from '../../lib/resolveMediaUrl';
 import { MediaImage } from '../post/MediaImage';
 import { Avatar } from '../ui/Avatar';
 import type { Post } from '../../types';
@@ -12,11 +12,8 @@ export interface TrendingGridProps {
   posts?: Post[];
 }
 
-const VIDEO_PATTERN = /\.(mp4|webm|ogg|mov|avi|mkv|quicktime)$/i;
-
 function isVideoPost(post: Post): boolean {
-  if (!post.mediaUrl) return false;
-  return VIDEO_PATTERN.test(post.mediaUrl) || post.mediaUrl.includes('video');
+  return isVideoMediaUrl(post.mediaUrl);
 }
 
 export const TrendingGrid: React.FC<TrendingGridProps> = ({ onPostClick, posts: providedPosts }) => {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Compass, TrendingUp, RefreshCw, AlertCircle } from 'lucide-react';
+import { Compass, TrendingUp, RefreshCw, AlertCircle } from '@/components/ui/icons';
 import { PostCard } from '../../components/post/PostCard';
 import { PostSkeleton } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';

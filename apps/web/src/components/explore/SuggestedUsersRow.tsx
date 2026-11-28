@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { FollowButton } from '../profile/FollowButton';
 import { PresenceDot } from '../presence/PresenceDot';

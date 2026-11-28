@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ImageOff } from 'lucide-react';
+import { ImageOff } from '@/components/ui/icons';
 
 export interface MediaImageProps {
   src: string;

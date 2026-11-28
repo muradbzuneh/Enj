@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Link2, Send } from 'lucide-react';
+import { X, Link2, Send } from '@/components/ui/icons';
 import { useToast } from '../../context/ToastContext';
 
 interface ShareDialogProps {

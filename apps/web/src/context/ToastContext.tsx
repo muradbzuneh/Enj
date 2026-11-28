@@ -5,7 +5,7 @@
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Info, X } from '@/components/ui/icons';
 
 export type ToastType = 'success' | 'error' | 'info';
 

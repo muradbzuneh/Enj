@@ -25,6 +25,7 @@ import {
 } from "../lib/socket";
 import { useAuth } from "./AuthContext";
 import { useToast } from "./ToastContext";
+import { api } from "../services/api";
 import type { NotificationItem } from "../services/notifications.service";
 
 interface SocketContextType {
@@ -36,6 +37,10 @@ interface SocketContextType {
   typingUsers: Record<string, string>;
   /** Live count of unread notifications (mirrors the bell badge). */
   liveUnreadCount: number;
+  /** Live count of unread direct messages across conversations. */
+  unreadMessageCount: number;
+  /** Re-syncs unread message count after opening a conversation. */
+  refreshUnreadMessages: () => void;
   /** Number of new posts that arrived while the feed was open. */
   pendingPostCount: number;
   /** The most recent live notification (used for toasts). */
@@ -58,11 +63,30 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
   const [liveUnreadCount, setLiveUnreadCount] = useState(0);
+  const [unreadMessageCount, setUnreadMessageCount] = useState(0);
   const [pendingPostCount, setPendingPostCount] = useState(0);
   const [lastNotification, setLastNotification] = useState<NotificationItem | null>(null);
   const [messageVersion, setMessageVersion] = useState(0);
 
   const typingTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  const refreshUnreadMessages = React.useCallback(() => {
+    if (!user) {
+      setUnreadMessageCount(0);
+      return;
+    }
+    api.messages
+      .getConversations()
+      .then((convs) => {
+        const total = convs.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+        setUnreadMessageCount(total);
+      })
+      .catch(() => {});
+  }, [user?.id]);
+
+  useEffect(() => {
+    refreshUnreadMessages();
+  }, [refreshUnreadMessages]);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,8 +173,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     };
 
-    const onNewMessage = () => {
+    const onNewMessage = (payload?: { authorId?: string }) => {
       setMessageVersion((v) => v + 1);
+      if (payload?.authorId && payload.authorId !== user?.id) {
+        setUnreadMessageCount((c) => c + 1);
+      }
     };
 
     const onNewPost = () => {
@@ -194,6 +221,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       onlineUserIds,
       typingUsers,
       liveUnreadCount,
+      unreadMessageCount,
+      refreshUnreadMessages,
       pendingPostCount,
       lastNotification,
       messageVersion,
@@ -212,6 +241,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       onlineUserIds,
       typingUsers,
       liveUnreadCount,
+      unreadMessageCount,
+      refreshUnreadMessages,
       pendingPostCount,
       lastNotification,
       messageVersion,

@@ -3,9 +3,10 @@
  * Icons: Home, Search, Post (+), Reels, Profile
  */
 
-import React, { useState } from 'react';
-import { Home, Compass, Plus, User, Search } from 'lucide-react';
+import React from 'react';
+import { Home, Compass, Plus, User, Search } from '@/components/ui/icons';
 import { useAuth } from '../../context/AuthContext';
+import { DEFAULT_SIDEBAR_ITEMS } from '../../lib/guest-auth';
 
 export interface MobileNavProps {
   currentPath: string;
@@ -20,8 +21,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   onOpenCompose,
   onOpenSearch,
 }) => {
-  const { user } = useAuth();
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const { user, openAuthPrompt } = useAuth();
+  const profileFeature = DEFAULT_SIDEBAR_ITEMS.find((i) => i.iconKey === 'profile')?.feature;
 
   const navItems: {
     label: string;
@@ -29,6 +30,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
     icon: React.ElementType;
     isAction?: boolean;
     isSearch?: boolean;
+    isProfile?: boolean;
   }[] = [
     { label: 'Home', path: '/', icon: Home },
     { label: 'Search', path: '/search', icon: Search, isSearch: true },
@@ -38,6 +40,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
       label: 'Profile',
       path: user ? `/profile/${user.id}` : '/login',
       icon: User,
+      isProfile: true,
     },
   ];
 
@@ -58,8 +61,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({
               if (user && onOpenCompose) {
                 onOpenCompose();
               } else if (!user) {
-                onNavigate('/login');
+                openAuthPrompt('post');
               }
+            } else if (item.isProfile && !user) {
+              openAuthPrompt('sidebar', profileFeature);
             } else if (item.isSearch) {
               // Open the search sheet when the header provides one.
               if (onOpenSearch) {
@@ -89,7 +94,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                   <Plus className="w-4 h-4 stroke-[2.5]" />
                 </div>
               ) : (
-                <Icon className="w-5 h-5" />
+                <Icon className="w-5 h-5" filled={isActive} />
               )}
               <span className="text-[10px] mt-0.5">{item.label}</span>
             </button>

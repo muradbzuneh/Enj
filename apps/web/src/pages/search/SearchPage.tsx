@@ -6,12 +6,12 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Search, User, MessageSquare, Hash } from 'lucide-react';
+import { Search, User, MessageSquare } from '@/components/ui/icons';
 import { PostCard } from '../../components/post/PostCard';
 import { Avatar } from '../../components/ui/Avatar';
 import { FollowButton } from '../../components/profile/FollowButton';
 import { api } from '../../services/api';
-import type { Post, User as UserType, FollowUserItem } from '../../types';
+import type { Post, User as UserType } from '../../types';
 
 export interface SearchPageProps {
   initialQuery?: string;
@@ -20,8 +20,6 @@ export interface SearchPageProps {
   onEditClick: (post: Post) => void;
   onHashtagClick?: (tag: string) => void;
 }
-
-const POPULAR_TAGS = ['#TypeScript', '#ModernDesign', '#ENJStories', '#React', '#WebDev', '#CleanCode'];
 
 export const SearchPage: React.FC<SearchPageProps> = ({
   initialQuery = '',
@@ -34,7 +32,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   const [activeTab, setActiveTab] = useState<'all' | 'posts' | 'people'>('all');
   const [posts, setPosts] = useState<Post[]>([]);
   const [users, setUsers] = useState<(UserType & { followerCount?: number; isFollowing?: boolean })[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [, setIsLoading] = useState(false);
 
   useEffect(() => {
     setQuery(initialQuery);

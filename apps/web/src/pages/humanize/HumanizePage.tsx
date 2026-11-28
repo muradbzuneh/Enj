@@ -7,7 +7,7 @@
  */
 
 import React, { useState } from 'react';
-import { Wand2, Sparkles, Copy, Check, Send, RotateCcw, MessageSquare, Flame, Coffee, Zap } from 'lucide-react';
+import { Wand2, Sparkles, Copy, Check, Send, RotateCcw, Flame, Coffee, Zap } from '@/components/ui/icons';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../context/ToastContext';
 

@@ -5,14 +5,16 @@
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Image, X, UploadCloud, Loader2 } from 'lucide-react';
+import { Send, Image, X, UploadCloud, Loader2 } from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
+import { GuestWelcomeCard } from '../auth/GuestWelcomeCard';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
 import { uploadFile } from '../../lib/upload';
-import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
+import { resolveMediaUrl, isVideoMediaUrl } from '../../lib/resolveMediaUrl';
+import { consumeGuestDraftPost } from '../../lib/guest-auth';
 import { API_BASE_URL, ensureApiBaseUrl } from '../../lib/api/client';
 import type { Post } from '../../types';
 
@@ -49,12 +51,16 @@ export const PostComposer: React.FC<PostComposerProps> = ({
 
   const [hashtagSuggestions, setHashtagSuggestions] = useState<HashtagSuggestion[]>([]);
   const [showHashtagDropdown, setShowHashtagDropdown] = useState(false);
-  const [hashtagQuery, setHashtagQuery] = useState('');
   const hashtagDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (initialContent) setContent(initialContent);
-  }, [initialContent]);
+    if (initialContent) {
+      setContent(initialContent);
+    } else if (user) {
+      const savedDraft = consumeGuestDraftPost();
+      if (savedDraft) setContent(savedDraft);
+    }
+  }, [initialContent, user]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -97,7 +103,6 @@ export const PostComposer: React.FC<PostComposerProps> = ({
     const hashtagMatch = textBeforeCursor.match(/#([\w\u0590-\u05FF]*)$/);
 
     if (hashtagMatch) {
-      setHashtagQuery(hashtagMatch[1]);
       setShowHashtagDropdown(true);
       fetchHashtagSuggestions(hashtagMatch[1]);
     } else {
@@ -116,28 +121,21 @@ export const PostComposer: React.FC<PostComposerProps> = ({
   };
 
   if (!user) {
-    return (
-      <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-5 text-center shadow-xs transition-colors">
-        <p className="text-sm text-slate-500 dark:text-zinc-400">
-          Sign in to share your thoughts, publish stories, and join the ENJ community.
-        </p>
-      </div>
-    );
+    return <GuestWelcomeCard />;
   }
 
   const charCount = content.length;
   const isOverLimit = charCount > MAX_CHAR_LIMIT;
   const isEmpty = content.trim().length === 0 && !mediaUrl;
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleSelectedFile = async (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
       showToast('Please select an image or video file', 'error');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      showToast('File must be under 10MB', 'error');
+    if (file.size > 20 * 1024 * 1024) {
+      showToast('File must be under 20MB', 'error');
       return;
     }
     setIsUploading(true);
@@ -146,33 +144,23 @@ export const PostComposer: React.FC<PostComposerProps> = ({
       setMediaUrl(url);
       setShowMediaPicker(false);
       showToast('File attached', 'info');
-    } catch {
-      showToast('Failed to upload file', 'error');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to upload file', 'error');
     } finally {
       setIsUploading(false);
     }
   };
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    await handleSelectedFile(file);
+  };
+
   const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     setIsDraggingFile(false);
-    const file = e.dataTransfer.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
-      showToast('Please drop an image or video file', 'error');
-      return;
-    }
-    setIsUploading(true);
-    try {
-      const { url } = await uploadFile(file);
-      setMediaUrl(url);
-      setShowMediaPicker(false);
-      showToast('File attached', 'info');
-    } catch {
-      showToast('Failed to upload file', 'error');
-    } finally {
-      setIsUploading(false);
-    }
+    await handleSelectedFile(e.dataTransfer.files?.[0]);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -260,12 +248,22 @@ export const PostComposer: React.FC<PostComposerProps> = ({
             {/* Attached media preview */}
             {mediaUrl && (
               <div className="relative mt-2 rounded-xl overflow-hidden border border-slate-200/80 dark:border-[#2d333b] max-h-64 bg-slate-100 dark:bg-black/30 group">
-                <img
-                  src={resolveMediaUrl(mediaUrl)}
-                  alt="Attached preview"
-                  className="w-full h-auto object-cover max-h-64"
-                  referrerPolicy="no-referrer"
-                />
+                {isVideoMediaUrl(mediaUrl) ? (
+                  <video
+                    src={resolveMediaUrl(mediaUrl)}
+                    className="w-full max-h-64 object-cover"
+                    controls
+                    muted
+                    playsInline
+                  />
+                ) : (
+                  <img
+                    src={resolveMediaUrl(mediaUrl)}
+                    alt="Attached preview"
+                    className="w-full h-auto object-cover max-h-64"
+                    referrerPolicy="no-referrer"
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => setMediaUrl(null)}

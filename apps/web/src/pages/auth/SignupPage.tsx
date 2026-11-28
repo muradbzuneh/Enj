@@ -4,14 +4,15 @@
  * Adaptive styling for both Default Light (White) mode and Dark mode.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { Mail, Lock, User, AtSign, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Mail, Lock, User, AtSign, ArrowRight, AlertCircle } from '@/components/ui/icons';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Logo } from '../../components/ui/Logo';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiClient, ensureApiBaseUrl } from '../../lib/api/client';
+import { consumeReturnPath } from '../../lib/guest-auth';
 
 export interface SignupPageProps {
   onNavigate: (path: string) => void;
@@ -94,7 +95,7 @@ export const SignupPage: React.FC<SignupPageProps> = ({ onNavigate }) => {
     try {
       await signUp(email.trim(), password, name.trim(), handle || undefined);
       showToast('Account created successfully', 'success');
-      onNavigate('/');
+      onNavigate(consumeReturnPath());
     } catch (err: any) {
       setFormError(err?.message || 'Failed to create account.');
     }
@@ -106,7 +107,7 @@ export const SignupPage: React.FC<SignupPageProps> = ({ onNavigate }) => {
         {/* Header Branding with Custom ENJ Logo */}
         <div className="text-center mb-8">
           <div className="flex justify-center mb-3">
-            <Logo size="lg" showText={false} />
+            <Logo variant="icon" size="lg" />
           </div>
           <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-[#f3f4f6]">
             Create your account

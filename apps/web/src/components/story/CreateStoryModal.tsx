@@ -10,14 +10,14 @@
  */
 
 import React, { useState, useRef } from 'react';
-import { X, Sparkles, Image as ImageIcon, Check, Palette, Smile, Upload, Link as LinkIcon, Trash2 } from 'lucide-react';
+import { X, Sparkles, Image as ImageIcon, Check, Palette, Smile, Upload, Link as LinkIcon, Trash2 } from '@/components/ui/icons';
 import { Button } from '../ui/Button';
 import { Avatar } from '../ui/Avatar';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
 import { uploadFile } from '../../lib/upload';
-import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
+import { resolveMediaUrl, isVideoMediaUrl } from '../../lib/resolveMediaUrl';
 import type { Story } from '../../types';
 
 export interface CreateStoryModalProps {
@@ -66,24 +66,24 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
   if (!isOpen) return null;
 
   const handleFileUpload = async (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      showToast('Please upload a valid image file (media)', 'error');
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      showToast('Please upload a valid image or video file', 'error');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      showToast('Image size exceeds 5MB limit', 'error');
+    if (file.size > 20 * 1024 * 1024) {
+      showToast('File size exceeds 20MB limit', 'error');
       return;
     }
 
     // Upload to R2 (or the local fallback) instead of inlining a base64 data
-    // URL in the database - a story photo can easily be several megabytes.
+    // URL in the database - a story photo or clip can easily be several megabytes.
     setIsUploading(true);
     try {
       const { url } = await uploadFile(file);
       setMediaUrl(url);
-      showToast('Photo attached to story', 'success');
+      showToast('Media attached to story', 'success');
     } catch (err: any) {
-      showToast(err?.message || 'Failed to upload photo', 'error');
+      showToast(err?.message || 'Failed to upload media', 'error');
     } finally {
       setIsUploading(false);
     }
@@ -152,13 +152,24 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
           <div
             className={`w-48 h-80 rounded-2xl relative overflow-hidden shadow-md flex flex-col justify-between p-3.5 bg-gradient-to-tr ${selectedGradient} text-white transition-all`}
           >
-            {/* Background image if set */}
+            {/* Background media if set */}
             {mediaUrl && (
-              <img
-                src={resolveMediaUrl(mediaUrl)}
-                alt="Story background"
-                className="absolute inset-0 w-full h-full object-cover mix-blend-overlay opacity-80"
-              />
+              isVideoMediaUrl(mediaUrl) ? (
+                <video
+                  src={resolveMediaUrl(mediaUrl)}
+                  className="absolute inset-0 w-full h-full object-cover opacity-85"
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                />
+              ) : (
+                <img
+                  src={resolveMediaUrl(mediaUrl)}
+                  alt="Story background"
+                  className="absolute inset-0 w-full h-full object-cover mix-blend-overlay opacity-80"
+                />
+              )
             )}
             <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60 pointer-events-none" />
 
@@ -266,7 +277,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,video/*"
                   className="hidden"
                   onChange={(e) => {
                     if (e.target.files && e.target.files[0]) {

@@ -5,12 +5,13 @@
  */
 
 import React, { useState } from 'react';
-import { Mail, Lock, ArrowRight, AlertCircle } from 'lucide-react';
+import { Mail, Lock, ArrowRight, AlertCircle } from '@/components/ui/icons';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Logo } from '../../components/ui/Logo';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { consumeReturnPath } from '../../lib/guest-auth';
 
 export interface LoginPageProps {
   onNavigate: (path: string) => void;
@@ -36,17 +37,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
     try {
       await signIn(email, password);
       showToast('Welcome back to ENJ', 'success');
-      onNavigate('/');
+      onNavigate(consumeReturnPath());
     } catch (err: any) {
       setFormError(err?.message || 'Invalid email or password.');
     }
-  };
-
-  // Fast demo credentials filling for quick review testing
-  const fillDemoAccount = () => {
-    setEmail('alex.rivers@example.com');
-    setPassword('password123');
-    setFormError(null);
   };
 
   return (
@@ -55,7 +49,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
         {/* Header Branding with Custom ENJ Logo */}
         <div className="text-center mb-8">
           <div className="flex justify-center mb-3">
-            <Logo size="lg" showText={false} />
+            <Logo variant="icon" size="lg" />
           </div>
           <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-[#f3f4f6]">
             Sign in to ENJ

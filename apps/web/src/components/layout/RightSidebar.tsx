@@ -6,12 +6,11 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Sparkles, TrendingUp, Radio, Server, ArrowUpRight, RotateCcw } from 'lucide-react';
+import { UserPlus, Radio, Server } from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { FollowButton } from '../profile/FollowButton';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
-import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
 import type { FollowUserItem } from '../../types';
 
@@ -22,44 +21,18 @@ export interface RightSidebarProps {
 
 export const RightSidebar: React.FC<RightSidebarProps> = ({
   onProfileClick,
-  onTopicClick,
 }) => {
   const { user } = useAuth();
-  const { showToast } = useToast();
   const { isConnected } = useSocket();
   const [suggestions, setSuggestions] = useState<FollowUserItem[]>([]);
-  const [isResetting, setIsResetting] = useState(false);
 
   useEffect(() => {
-    if (user) {
-      api.users.getSuggestions().then(setSuggestions).catch(() => {});
-    }
+    api.users.getSuggestions().then(setSuggestions).catch(() => {});
   }, [user?.id]);
-
-  const handleResetData = () => {
-    setIsResetting(true);
-    try {
-      api.resetDemoData();
-      showToast('Demo posts, stories, and comments reset to defaults', 'success');
-      setTimeout(() => {
-        window.location.reload();
-      }, 300);
-    } finally {
-      setIsResetting(false);
-    }
-  };
-
-  const trendingTopics = [
-    { tag: 'GoldenHour', count: '4.8k stories' },
-    { tag: 'MorningCoffee', count: '3.2k posts' },
-    { tag: 'Ceramics', count: '1.9k posts' },
-    { tag: 'SoundDesign', count: '1.4k posts' },
-    { tag: 'ENJStories', count: '2.5k stories' },
-  ];
 
   return (
     <aside className="w-80 shrink-0 sticky top-20 flex flex-col gap-4 h-[calc(100vh-6rem)] pb-4 hidden lg:flex overflow-y-auto pr-1">
-      {/* Persistence & Reset Card */}
+      {/* Persistence Status Card */}
       <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-3.5 shadow-xs transition-colors">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -77,15 +50,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
             <Radio className={`w-2.5 h-2.5 ${isConnected ? 'animate-pulse' : ''}`} />
             {isConnected ? 'LIVE & PERSISTENT' : 'OFFLINE'}
           </span>
-
-          <button
-            type="button"
-            onClick={handleResetData}
-            disabled={isResetting}
-            className="text-[11px] font-medium text-slate-500 hover:text-[#FF4966] dark:text-zinc-400 dark:hover:text-[#FF3366]  cursor-pointer transition-colors"
-          >
-            <RotateCcw className="w-5 h-5" />
-          </button>
         </div>
       </div>
 
@@ -93,7 +57,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
       {suggestions.length > 0 && (
         <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-4 shadow-xs transition-colors">
           <div className="flex items-center gap-2 mb-3">
-            <Sparkles className="w-4 h-4 text-[#FFAA00]" />
+            <UserPlus className="w-4 h-4 text-[#FF3366]" />
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
               Who to follow
             </h3>

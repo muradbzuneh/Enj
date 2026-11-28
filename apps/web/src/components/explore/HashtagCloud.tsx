@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Hash, Loader2, TrendingUp } from 'lucide-react';
+import { Loader2, TrendingUp } from '@/components/ui/icons';
 import { apiClient } from '@/lib/api/client';
 
 interface HashtagItem {

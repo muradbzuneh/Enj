@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Trash2 } from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { formatTimeAgo } from '../../lib/utils/date';
 import { useAuth } from '../../context/AuthContext';
@@ -84,7 +84,20 @@ export const CommentItem: React.FC<CommentItemProps> = ({
         </div>
 
         <p className="text-xs text-slate-700 dark:text-zinc-300 mt-1 leading-relaxed whitespace-pre-wrap break-words">
-          {comment.content}
+          {comment.content.split(/(@[a-zA-Z0-9_]{3,30})/g).map((part, i) =>
+            part.startsWith('@') && onProfileClick ? (
+              <button
+                key={i}
+                type="button"
+                onClick={() => onProfileClick(part.slice(1))}
+                className="text-[#FF3366] font-semibold hover:underline cursor-pointer"
+              >
+                {part}
+              </button>
+            ) : (
+              part
+            ),
+          )}
         </p>
       </div>
     </div>

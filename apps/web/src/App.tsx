@@ -4,7 +4,7 @@
  * Provides ThemeProvider (Light by default, Dark selectable), AuthProvider, and ToastProvider.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
@@ -12,21 +12,45 @@ import { ToastProvider } from './context/ToastContext';
 import { Preloader } from './components/ui/Preloader';
 import { MainLayout } from './components/layout/MainLayout';
 import { HomeFeedPage } from './pages/home/HomeFeedPage';
-import { ExplorePage } from './pages/explore/ExplorePage';
-import { ProfilePage } from './pages/profile/ProfilePage';
-import { SettingsProfilePage } from './pages/settings/SettingsProfilePage';
-import { LoginPage } from './pages/auth/LoginPage';
-import { SignupPage } from './pages/auth/SignupPage';
-import { SearchPage } from './pages/search/SearchPage';
-import { ReelsPage } from './pages/reels/ReelsPage';
-import { MessagesPage } from './pages/messages/MessagesPage';
-import { HumanizePage } from './pages/humanize/HumanizePage';
 import { PostDetailModal } from './components/post/PostDetailModal';
 import { EditPostModal } from './components/post/EditPostModal';
+import { GuestAuthModal } from './components/auth/GuestAuthModal';
+import { PostSkeleton } from './components/ui/Skeleton';
 import type { Post } from './types';
 
+const ExplorePage = lazy(() =>
+  import('./pages/explore/ExplorePage').then((m) => ({ default: m.ExplorePage })),
+);
+const ProfilePage = lazy(() =>
+  import('./pages/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
+const SettingsProfilePage = lazy(() =>
+  import('./pages/settings/SettingsProfilePage').then((m) => ({ default: m.SettingsProfilePage })),
+);
+const LoginPage = lazy(() =>
+  import('./pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const SignupPage = lazy(() =>
+  import('./pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })),
+);
+const SearchPage = lazy(() =>
+  import('./pages/search/SearchPage').then((m) => ({ default: m.SearchPage })),
+);
+const ReelsPage = lazy(() =>
+  import('./pages/reels/ReelsPage').then((m) => ({ default: m.ReelsPage })),
+);
+const MessagesPage = lazy(() =>
+  import('./pages/messages/MessagesPage').then((m) => ({ default: m.MessagesPage })),
+);
+const SavedPage = lazy(() =>
+  import('./pages/saved/SavedPage').then((m) => ({ default: m.SavedPage })),
+);
+const HumanizePage = lazy(() =>
+  import('./pages/humanize/HumanizePage').then((m) => ({ default: m.HumanizePage })),
+);
+
 function RouterApp() {
-  const { user, isLoading: isAuthLoading } = useAuth();
+  const { user, isLoading: isAuthLoading, authPromptReason, authPromptFeature, closeAuthPrompt } = useAuth();
   const [showPreloader, setShowPreloader] = useState(true);
 
   // Route state
@@ -100,6 +124,7 @@ function RouterApp() {
       <ReelsPage
         onProfileClick={handleProfileClick}
         onCommentClick={(post) => setActiveDiscussionPost(post)}
+        updatedPost={newlyCreatedPost}
       />
     );
   } else if (currentPath.startsWith('/messages')) {
@@ -138,6 +163,16 @@ function RouterApp() {
         onEditClick={(post) => setActiveEditPost(post)}
       />
     );
+  } else if (currentPath === '/saved') {
+    pageContent = (
+      <SavedPage
+        onProfileClick={handleProfileClick}
+        onCommentClick={(post) => setActiveDiscussionPost(post)}
+        onEditClick={(post) => setActiveEditPost(post)}
+        onNavigate={navigate}
+        onHashtagClick={handleHashtagClick}
+      />
+    );
   } else if (currentPath === '/settings' || currentPath.startsWith('/settings')) {
     pageContent = <SettingsProfilePage onNavigate={navigate} />;
   } else if (currentPath === '/search') {
@@ -157,6 +192,7 @@ function RouterApp() {
         onProfileClick={handleProfileClick}
         onCommentClick={(post) => setActiveDiscussionPost(post)}
         onEditClick={(post) => setActiveEditPost(post)}
+        onNavigate={navigate}
         newlyCreatedPost={newlyCreatedPost}
         onHashtagClick={handleHashtagClick}
       />
@@ -165,13 +201,19 @@ function RouterApp() {
 
   const isAuthPage = currentPath === '/login' || currentPath === '/signup';
 
+  const wrappedPageContent = (
+    <Suspense fallback={<PostSkeleton />}>
+      {pageContent}
+    </Suspense>
+  );
+
   return (
     <>
       {showPreloader && <Preloader onComplete={() => setShowPreloader(false)} />}
 
       {isAuthPage ? (
         <div className="min-h-screen bg-white dark:bg-[#0f1115] text-slate-900 dark:text-[#e1e1e1] transition-colors">
-          {pageContent}
+          {wrappedPageContent}
         </div>
       ) : (
         <MainLayout
@@ -189,7 +231,7 @@ function RouterApp() {
           onCloseCompose={() => setIsComposeOpen(false)}
           initialComposeText={initialComposeText}
         >
-          {pageContent}
+          {wrappedPageContent}
         </MainLayout>
       )}
 
@@ -220,6 +262,14 @@ function RouterApp() {
         onPostUpdated={(updated) => {
           setNewlyCreatedPost(updated);
         }}
+      />
+
+      {/* Contextual Guest Auth Prompt */}
+      <GuestAuthModal
+        reason={authPromptReason}
+        feature={authPromptFeature}
+        onClose={closeAuthPrompt}
+        onNavigate={navigate}
       />
     </>
   );

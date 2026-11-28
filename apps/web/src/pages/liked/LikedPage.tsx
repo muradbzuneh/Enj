@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Heart, RefreshCw, AlertCircle, LogIn } from 'lucide-react';
+import { Heart, RefreshCw, AlertCircle, LogIn } from '@/components/ui/icons';
 import { PostCard } from '../../components/post/PostCard';
 import { PostSkeleton } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';

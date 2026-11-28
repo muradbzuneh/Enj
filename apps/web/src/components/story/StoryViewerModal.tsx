@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, ChevronLeft, ChevronRight, Heart, Send, Trash2, Eye } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Send, Trash2, Eye } from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
-import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
+import { resolveMediaUrl, isVideoMediaUrl } from '../../lib/resolveMediaUrl';
+import { MediaImage } from '../post/MediaImage';
 import type { Story } from '../../types';
 
 export interface StoryViewerModalProps {
@@ -26,7 +27,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   onClose,
   onStoryDeleted,
 }) => {
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const { showToast } = useToast();
 
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
@@ -35,6 +36,20 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   const [replyText, setReplyText] = useState('');
   const [floatingEmojis, setFloatingEmojis] = useState<{ id: number; emoji: string; x: number }[]>([]);
   const [reactionCount, setReactionCount] = useState(0);
+  const [showInsights, setShowInsights] = useState(false);
+  const [viewers, setViewers] = useState<Array<{
+    id: string;
+    name: string;
+    username: string | null;
+    image?: string | null;
+    viewedAt: string;
+  }>>([]);
+  const [reactions, setReactions] = useState<Array<{
+    id: string;
+    content: string;
+    createdAt: string;
+    author: { id: string; name: string; username: string | null; image?: string | null };
+  }>>([]);
 
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
@@ -61,17 +76,32 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   useEffect(() => {
     setCurrentIndex(initialIndex);
     setProgress(0);
+    setShowInsights(false);
   }, [initialIndex, isOpen]);
 
   useEffect(() => {
     if (isOpen && currentStory) {
-      api.stories.markViewed(currentStory.id).catch(() => {});
-      api.stories.getReactions(currentStory.id).then((r) => setReactionCount(r.length)).catch(() => {});
+      setShowInsights(false);
+      if (user) {
+        api.stories.markViewed(currentStory.id).catch(() => {});
+      }
+      api.stories
+        .getReactions(currentStory.id)
+        .then((r) => {
+          setReactions(r);
+          setReactionCount(r.length);
+        })
+        .catch(() => {});
+      if (user?.id === currentStory.authorId) {
+        api.stories.getViews(currentStory.id).then(setViewers).catch(() => setViewers([]));
+      } else {
+        setViewers([]);
+      }
     }
-  }, [isOpen, currentStory?.id]);
+  }, [isOpen, currentStory?.id, user, currentStory?.authorId]);
 
   useEffect(() => {
-    if (!isOpen || isPaused || !currentStory) return;
+    if (!isOpen || isPaused || showInsights || !currentStory) return;
 
     const interval = 50;
     const step = (interval / STORY_DURATION_MS) * 100;
@@ -118,6 +148,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   };
 
   const handleReact = async (emoji: string) => {
+    if (!requireAuth('story-react')) return;
     const id = Date.now();
     const x = Math.random() * 60 + 20;
     setFloatingEmojis((prev) => [...prev, { id, emoji, x }]);
@@ -132,6 +163,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!requireAuth('story-react')) return;
     if (!replyText.trim()) return;
     try {
       await api.stories.addReaction(currentStory.id, replyText.trim());
@@ -197,11 +229,22 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         <div className={`absolute inset-0 bg-gradient-to-br ${currentStory.gradient} -z-10`} />
 
         {currentStory.mediaUrl && (
-          <img
-            src={resolveMediaUrl(currentStory.mediaUrl)}
-            alt=""
-            className="absolute inset-0 w-full h-full object-cover -z-[5]"
-          />
+          isVideoMediaUrl(currentStory.mediaUrl) ? (
+            <video
+              src={resolveMediaUrl(currentStory.mediaUrl)}
+              className="absolute inset-0 w-full h-full object-cover -z-[5]"
+              autoPlay
+              loop
+              muted
+              playsInline
+            />
+          ) : (
+            <MediaImage
+              src={resolveMediaUrl(currentStory.mediaUrl)}
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover -z-[5]"
+            />
+          )
         )}
 
         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/70 pointer-events-none -z-[3]" />
@@ -239,11 +282,16 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 <span className="text-[10px] text-white/60 leading-tight">
                   {timeDiffHours}h ago
                 </span>
-                {isOwnStory && (currentStory.viewCount ?? 0) > 0 && (
-                  <span className="text-[10px] text-white/60 leading-tight flex items-center gap-0.5">
+                {isOwnStory && (
+                  <button
+                    type="button"
+                    onClick={() => setShowInsights((prev) => !prev)}
+                    className="text-[10px] text-white/80 hover:text-white leading-tight flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+                    title="View story viewers and replies"
+                  >
                     <Eye className="w-3 h-3" />
-                    {currentStory.viewCount}
-                  </span>
+                    <span>{Math.max(currentStory.viewCount ?? 0, viewers.length)}</span>
+                  </button>
                 )}
               </div>
             </div>
@@ -319,9 +367,13 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           </div>
 
           {reactionCount > 0 && (
-            <p className="text-center text-[11px] text-white/60">
+            <button
+              type="button"
+              onClick={() => isOwnStory && setShowInsights((prev) => !prev)}
+              className={`block mx-auto text-center text-[11px] text-white/70 ${isOwnStory ? 'hover:text-white cursor-pointer underline-offset-2 hover:underline' : ''}`}
+            >
               {reactionCount} {reactionCount === 1 ? 'reaction' : 'reactions'}
-            </p>
+            </button>
           )}
 
           {/* Text Reply Input */}
@@ -344,6 +396,68 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             </button>
           </form>
         </div>
+
+        {/* Author Story Insights Drawer (Viewers & Replies) */}
+        {isOwnStory && showInsights && (
+          <div
+            className="absolute inset-x-0 bottom-0 top-16 z-30 bg-black/85 backdrop-blur-md p-4 flex flex-col text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/15">
+              <span className="text-xs font-bold uppercase tracking-wider text-white/80">
+                Viewers ({viewers.length}) · Replies ({reactions.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowInsights(false)}
+                className="p-1 rounded-full hover:bg-white/15 cursor-pointer"
+                aria-label="Close insights"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-3 space-y-4">
+              <div>
+                <p className="text-[11px] font-semibold text-white/60 mb-2">Viewed by</p>
+                {viewers.length === 0 ? (
+                  <p className="text-xs text-white/40">No viewers yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {viewers.map((viewer) => (
+                      <div key={viewer.id} className="flex items-center gap-2.5">
+                        <Avatar src={viewer.image} name={viewer.name} size="xs" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold truncate">{viewer.name}</p>
+                          {viewer.username && (
+                            <p className="text-[10px] text-white/50 truncate">@{viewer.username}</p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {reactions.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-semibold text-white/60 mb-2">Replies & Reactions</p>
+                  <div className="space-y-2">
+                    {reactions.map((r) => (
+                      <div key={r.id} className="flex items-start gap-2.5 bg-white/10 rounded-xl p-2">
+                        <Avatar src={r.author.image} name={r.author.name} size="xs" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-semibold truncate">{r.author.name}</p>
+                          <p className="text-xs text-white/90 break-words">{r.content}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Desktop Navigation Arrows */}
         {currentIndex > 0 && (

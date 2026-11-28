@@ -8,14 +8,16 @@
  */
 
 import React, { useState } from 'react';
-import { Search, LogIn, UserPlus, Plus, LogOut, MessageSquare, Sun, Moon, Monitor, X, Film } from 'lucide-react';
+import { Search, LogIn, UserPlus, Plus, LogOut, MessageSquare, Sun, Moon, Monitor, X, Film } from '@/components/ui/icons';
 import { Logo } from '../ui/Logo';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { useAuth } from '../../context/AuthContext';
+import { useSocket } from '../../context/SocketContext';
 import { useTheme } from '../../context/ThemeContext';
+import { saveReturnPath } from '../../lib/guest-auth';
 
 export interface HeaderProps {
   onNavigate: (path: string) => void;
@@ -40,7 +42,8 @@ export const Header: React.FC<HeaderProps> = ({
   onCloseSearch,
 }) => {
   const { user, signOut } = useAuth();
-  const { resolvedTheme, isDark, toggleTheme } = useTheme();
+  const { unreadMessageCount } = useSocket();
+  const { theme, isDark, toggleTheme } = useTheme();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [internalSearchOpen, setInternalSearchOpen] = useState(false);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
@@ -172,6 +175,11 @@ export const Header: React.FC<HeaderProps> = ({
                 aria-label="Messages"
               >
                 <MessageSquare className="w-5 h-5 text-slate-600 dark:text-zinc-400" />
+                {unreadMessageCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] rounded-full bg-[#FF3366] text-white text-[10px] font-bold flex items-center justify-center px-1">
+                    {unreadMessageCount > 99 ? '99+' : unreadMessageCount}
+                  </span>
+                )}
               </button>
 
               <button
@@ -184,26 +192,45 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </>
           ) : (
-            /* On phones the bottom bar already carries the profile entry, so the
-               header keeps only icons - the buttons do not fit next to them. */
-            <div className="hidden sm:flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onNavigate('/login')}
+            <>
+              {/* Compact Join pill on phones so mobile guests always have a 1-tap start */}
+              <button
+                type="button"
+                onClick={() => {
+                  saveReturnPath(window.location.pathname + window.location.search);
+                  onNavigate('/signup');
+                }}
+                className="sm:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FF3366] hover:bg-[#EE2055] text-white text-xs font-bold shadow-2xs active:scale-95 transition-transform cursor-pointer"
               >
-                <LogIn className="w-3.5 h-3.5 mr-1" />
-                <span>Sign in</span>
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => onNavigate('/signup')}
-              >
-                <UserPlus className="w-3.5 h-3.5 mr-1" />
+                <UserPlus className="w-3.5 h-3.5" />
                 <span>Join</span>
-              </Button>
-            </div>
+              </button>
+
+              <div className="hidden sm:flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    saveReturnPath(window.location.pathname + window.location.search);
+                    onNavigate('/login');
+                  }}
+                >
+                  <LogIn className="w-3.5 h-3.5 mr-1" />
+                  <span>Sign in</span>
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    saveReturnPath(window.location.pathname + window.location.search);
+                    onNavigate('/signup');
+                  }}
+                >
+                  <UserPlus className="w-3.5 h-3.5 mr-1" />
+                  <span>Join</span>
+                </Button>
+              </div>
+            </>
           )}
 
           {/* Theme switcher - always visible, signed in or not */}
@@ -215,7 +242,7 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
             data-testid="theme-toggle"
           >
-            {resolvedTheme === 'system' ? (
+            {theme === 'system' ? (
               <Monitor className="w-5 h-5 text-slate-600 dark:text-zinc-400" />
             ) : isDark ? (
               <Moon className="w-5 h-5 text-slate-600 dark:text-zinc-400" />

@@ -3,11 +3,31 @@
  * Icons: Home, Explore, Likes, Search, Settings, Profile
  */
 
-import React, { useState } from 'react';
-import { Home, Compass, Film, Search, Settings, User, LogOut, LogIn, MessageSquare } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  Home,
+  Compass,
+  Film,
+  Search,
+  Settings,
+  User,
+  LogOut,
+  LogIn,
+  MessageSquare,
+  Bookmark,
+  Lock,
+} from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useAuth } from '../../context/AuthContext';
+import { useSocket } from '../../context/SocketContext';
+import { api } from '../../services/api';
+import {
+  DEFAULT_SIDEBAR_ITEMS,
+  saveReturnPath,
+  type SidebarIconKey,
+  type SidebarItemConfig,
+} from '../../lib/guest-auth';
 
 export interface SidebarNavProps {
   currentPath: string;
@@ -15,55 +35,76 @@ export interface SidebarNavProps {
   onOpenCompose?: () => void;
 }
 
+const SIDEBAR_ICON_MAP: Record<SidebarIconKey, React.ElementType> = {
+  home: Home,
+  reels: Film,
+  explore: Compass,
+  messages: MessageSquare,
+  saved: Bookmark,
+  search: Search,
+  settings: Settings,
+  profile: User,
+};
+
 export const SidebarNav: React.FC<SidebarNavProps> = ({
   currentPath,
   onNavigate,
-  onOpenCompose,
 }) => {
-  const { user, signOut } = useAuth();
+  const { user, signOut, openAuthPrompt } = useAuth();
+  const { unreadMessageCount } = useSocket();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [navItems, setNavItems] = useState<SidebarItemConfig[]>(DEFAULT_SIDEBAR_ITEMS);
 
-  const navItems = [
-    { label: 'Home', path: '/', icon: Home, requiresAuth: false },
-    { label: 'Reels', path: '/reels', icon: Film, requiresAuth: false },
-    { label: 'Explore', path: '/explore', icon: Compass, requiresAuth: false },
-    { label: 'Messages', path: '/messages', icon: MessageSquare, requiresAuth: true },
-    { label: 'Search', path: '/search', icon: Search, requiresAuth: false },
-    { label: 'Settings', path: '/settings/profile', icon: Settings, requiresAuth: true, exact: true },
-    {
-      label: 'Profile',
-      path: user ? `/profile/${user.id}` : '/login',
-      icon: User,
-      requiresAuth: true,
-    },
-  ];
+  useEffect(() => {
+    let active = true;
+    api.feed
+      .getSidebarConfig(user?.id ?? 'guest')
+      .then((res) => {
+        if (active && res.items.length > 0) {
+          setNavItems(res.items);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   return (
     <>
-    <aside className="w-60 shrink-0 sticky top-20 flex flex-col justify-between h-[calc(100vh-60rem)] pb-10 hidden md:flex">
+    <aside className="w-60 shrink-0 sticky top-20 flex flex-col justify-between h-[calc(100vh-6rem)] pb-10 hidden md:flex">
       <div className="space-y-4">
         {/* Navigation list */}
         <nav className="space-y-1">
           {navItems.map((item) => {
-            const Icon = item.icon;
-          const isActive =
-            item.path === '/'
-              ? currentPath === '/'
-              : (item as any).exact
-                ? currentPath === item.path
-                : currentPath.startsWith(item.path);
-
-            if (item.requiresAuth && !user) {
-              return null;
-            }
+            const Icon = SIDEBAR_ICON_MAP[item.iconKey] || Home;
+            const resolvedPath =
+              item.iconKey === 'profile' && user ? `/profile/${user.id}` : item.path;
+            const isLockedForGuest = item.requiresAuth && !user;
+            const isActive =
+              !isLockedForGuest &&
+              (resolvedPath === '/'
+                ? currentPath === '/'
+                : item.exact
+                  ? currentPath === resolvedPath
+                  : currentPath.startsWith(resolvedPath));
 
             const handleClick = () => {
-              onNavigate(item.path);
+              if (isLockedForGuest) {
+                openAuthPrompt('sidebar', item.feature);
+                return;
+              }
+              onNavigate(resolvedPath);
             };
+
+            const badgeCount =
+              item.iconKey === 'messages' && user
+                ? unreadMessageCount
+                : (item.badgeCount ?? 0);
 
             return (
               <button
-                key={item.label}
+                key={item.key}
                 type="button"
                 onClick={handleClick}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer text-left ${
@@ -73,13 +114,23 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 }`}
               >
                 <Icon
-                  className={`w-4 h-4 shrink-0 transition-colors ${
+                  filled={isActive}
+                  className={`w-5 h-5 shrink-0 transition-colors ${
                     isActive
                       ? 'text-[#FF3366]'
-                      : 'text-slate-400 dark:text-zinc-500'
+                      : 'text-slate-500 dark:text-zinc-400'
                   }`}
                 />
-                <span>{item.label}</span>
+                <span className="flex-1">{item.label}</span>
+                {isLockedForGuest ? (
+                  <Lock className="w-3.5 h-3.5 text-slate-400/80 dark:text-zinc-500 shrink-0" />
+                ) : (
+                  badgeCount > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF3366] text-white text-[10px] font-bold flex items-center justify-center">
+                      {badgeCount > 99 ? '99+' : badgeCount}
+                    </span>
+                  )
+                )}
               </button>
             );
           })}
@@ -117,7 +168,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           <div className="space-y-2">
             <button
               type="button"
-              onClick={() => onNavigate('/login')}
+              onClick={() => {
+                saveReturnPath(window.location.pathname + window.location.search);
+                onNavigate('/login');
+              }}
               className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-[#FF3366] hover:bg-[#EE2055] text-white transition-colors shadow-2xs cursor-pointer active:scale-98"
             >
               <LogIn className="w-3.5 h-3.5" />
@@ -125,7 +179,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('/signup')}
+              onClick={() => {
+                saveReturnPath(window.location.pathname + window.location.search);
+                onNavigate('/signup');
+              }}
               className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-[#2d333b] bg-white dark:bg-[#1a1d23] text-slate-700 dark:text-[#e1e1e1] hover:bg-slate-50 dark:hover:bg-[#22272e] transition-colors cursor-pointer"
             >
               <span>Create Account</span>

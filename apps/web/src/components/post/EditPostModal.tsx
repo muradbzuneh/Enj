@@ -7,13 +7,13 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { ImageIcon, Trash2, RefreshCw, Loader2 } from 'lucide-react';
+import { ImageIcon, Trash2, RefreshCw, Loader2 } from '@/components/ui/icons';
 import { Modal } from '../ui/Modal';
 import { Textarea } from '../ui/Textarea';
 import { Button } from '../ui/Button';
 import { api } from '../../services/api';
 import { uploadFile } from '../../lib/upload';
-import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
+import { resolveMediaUrl, isVideoMediaUrl } from '../../lib/resolveMediaUrl';
 import { useToast } from '../../context/ToastContext';
 import type { Post } from '../../types';
 
@@ -107,7 +107,7 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
 
           {mediaUrl ? (
             <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-[#2d333b] bg-slate-50 dark:bg-[#121418]">
-              {/\.(mp4|webm|ogg|mov|avi|mkv|quicktime)$/i.test(mediaUrl) ? (
+              {isVideoMediaUrl(mediaUrl) ? (
                 <video
                   src={resolveMediaUrl(mediaUrl)}
                   className="w-full max-h-64 object-cover"

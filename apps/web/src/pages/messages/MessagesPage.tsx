@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { MessageSquare, Loader2 } from 'lucide-react';
+import { MessageSquare, Loader2 } from '@/components/ui/icons';
 import { ConversationItem } from '../../components/messages/ConversationItem';
 import { ChatPanel } from '../../components/messages/ChatPanel';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
+import { DEFAULT_SIDEBAR_ITEMS } from '../../lib/guest-auth';
 import { api } from '../../services/api';
 import { SOCKET_EVENTS } from '../../lib/socket';
 
@@ -20,7 +21,7 @@ export interface MessagesPageProps {
 }
 
 export const MessagesPage: React.FC<MessagesPageProps> = ({ initialConversationId }) => {
-  const { user } = useAuth();
+  const { user, openAuthPrompt } = useAuth();
   const { socket, messageVersion } = useSocket();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(initialConversationId || null);
@@ -103,10 +104,16 @@ export const MessagesPage: React.FC<MessagesPageProps> = ({ initialConversationI
       });
     };
 
+    const onDeleted = () => {
+      void loadConversations(true);
+    };
+
     socket.on(SOCKET_EVENTS.MESSAGE_NEW, onNewMessage);
+    socket.on(SOCKET_EVENTS.MESSAGE_DELETED, onDeleted);
 
     return () => {
       socket.off(SOCKET_EVENTS.MESSAGE_NEW, onNewMessage);
+      socket.off(SOCKET_EVENTS.MESSAGE_DELETED, onDeleted);
     };
   }, [socket, activeId, loadConversations]);
 
@@ -146,10 +153,27 @@ export const MessagesPage: React.FC<MessagesPageProps> = ({ initialConversationI
   }, [initialConversationId, conversations]);
 
   if (!user) {
+    const messagesFeature = DEFAULT_SIDEBAR_ITEMS.find((i) => i.iconKey === 'messages')?.feature;
     return (
-      <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-10 text-center shadow-xs transition-colors">
-        <h2 className="text-base font-bold text-slate-900 dark:text-[#f3f4f6]">Sign in to view messages</h2>
-        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">Connect with others through direct messages.</p>
+      <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-10 text-center shadow-xs space-y-4 transition-colors">
+        <div className="w-12 h-12 rounded-full bg-rose-50 dark:bg-rose-950/40 text-[#FF3366] flex items-center justify-center mx-auto">
+          <MessageSquare className="w-6 h-6" />
+        </div>
+        <div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-[#f3f4f6]">
+            Sign in to view messages
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
+            Send real-time DMs, media, replies, and disappearing snaps with creators on Enj.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openAuthPrompt('message', messagesFeature)}
+          className="inline-flex items-center justify-center px-4 py-2 rounded-xl text-xs font-bold bg-[#FF3366] hover:bg-[#EE2055] text-white transition-colors cursor-pointer"
+        >
+          Join to start messaging
+        </button>
       </div>
     );
   }

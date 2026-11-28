@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Send, AlertCircle, RefreshCw, MessageSquare } from 'lucide-react';
+import { Send, AlertCircle, RefreshCw, MessageSquare } from '@/components/ui/icons';
 import { CommentItem } from './CommentItem';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -25,7 +25,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
   onPostUpdated,
   onProfileClick,
 }) => {
-  const { user } = useAuth();
+  const { user, openAuthPrompt } = useAuth();
   const { showToast } = useToast();
 
   const [comments, setComments] = useState<Comment[]>([]);
@@ -119,9 +119,14 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
           </div>
         </form>
       ) : (
-        <p className="text-xs text-zinc-400 text-center py-2 bg-[#16181d] border border-[#2d333b] rounded-xl">
-          Sign in to join the discussion.
-        </p>
+        <button
+          type="button"
+          onClick={() => openAuthPrompt('comment')}
+          className="w-full text-left text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 px-3.5 py-2.5 bg-slate-50 dark:bg-[#121418] border border-slate-200 dark:border-[#2d333b] hover:border-[#FF3366]/50 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
+        >
+          <span>Write a comment...</span>
+          <span className="text-[11px] font-bold text-[#FF3366]">Sign in</span>
+        </button>
       )}
 
       {/* Comment list states */}
