@@ -30,6 +30,7 @@ export interface CreateStoryModalProps {
 }
 
 const MAX_STORY_TEXT = 220;
+const MAX_STORY_FILE_BYTES = 20 * 1024 * 1024;
 
 export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
   isOpen,
@@ -91,8 +92,8 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
       showToast('Please choose an image or video file.', 'error');
       return;
     }
-    if (file.size > 50 * 1024 * 1024) {
-      showToast('File size must be under 50MB.', 'error');
+    if (file.size > MAX_STORY_FILE_BYTES) {
+      showToast('File size must be under 20MB.', 'error');
       return;
     }
 

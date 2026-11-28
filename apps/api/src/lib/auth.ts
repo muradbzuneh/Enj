@@ -3,29 +3,10 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 
 import { sendPasswordResetEmail } from "./email.js";
+import { getTrustedOriginsForAuth } from "./origins.js";
 import { prisma } from "./prisma.js";
 
-/**
- * FRONTEND_URL may hold a comma separated list of allowed origins, e.g.
- * "http://localhost:3000,https://enj.example.com". The API origin itself is
- * always trusted so the auth callbacks work.
- */
-const trustedOrigins = Array.from(
-  new Set(
-    [
-      ...(process.env.FRONTEND_URL || "http://localhost:3000")
-        .split(",")
-        .map((origin) => origin.trim())
-        .filter(Boolean),
-      process.env.BETTER_AUTH_URL || "http://localhost:4001",
-      "http://localhost:*",
-      "http://127.0.0.1:*",
-      "https://enj-nine.vercel.app",
-      "https://code-alpha-enj-web.vercel.app",
-      "https://*.vercel.app",
-    ].filter(Boolean),
-  ),
-);
+const trustedOrigins = getTrustedOriginsForAuth();
 
 const baseURL = process.env.BETTER_AUTH_URL || "http://localhost:4001";
 const isSecure = baseURL.startsWith("https://");

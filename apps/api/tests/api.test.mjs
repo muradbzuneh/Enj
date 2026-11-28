@@ -22,6 +22,7 @@ import { extractMentionUsernames } from "../dist/lib/mentions.js";
 import { createRateLimiter } from "../dist/middleware/rate-limit.js";
 import { TtlCache } from "../dist/lib/ttl-cache.js";
 import { buildPasswordResetEmail } from "../dist/lib/email.js";
+import { isOriginAllowed } from "../dist/lib/origins.js";
 import { GUEST_REELS_PREVIEW_LIMIT } from "../dist/controllers/feed.controller.js";
 import { app } from "../dist/app.js";
 
@@ -209,6 +210,9 @@ test("Express app serves /api/health, returns 200 null for unauthenticated /api/
   try {
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(healthRes.headers.get("x-frame-options"), "DENY");
+    assert.equal(healthRes.headers.get("x-powered-by"), null);
     const healthJson = await healthRes.json();
     assert.equal(healthJson.status, "ok");
 
@@ -276,4 +280,14 @@ test("TtlCache stores, expires, and clears entries by prefix", async () => {
   assert.equal(cache.get("guest:sidebar"), undefined);
   assert.equal(cache.get("guest:feed"), undefined);
   assert.deepEqual(cache.get("privacy:ids"), ["u1"]);
+});
+
+test("isOriginAllowed validates production origins and Vercel wildcards safely", () => {
+  assert.equal(isOriginAllowed(undefined, "production"), true);
+  assert.equal(isOriginAllowed("https://enj-nine.vercel.app", "production"), true);
+  assert.equal(isOriginAllowed("https://enj-git-feat-preview.vercel.app", "production"), true);
+  assert.equal(isOriginAllowed("https://vercel.app", "production"), false);
+  assert.equal(isOriginAllowed("https://vercel.app.evil.com", "production"), false);
+  assert.equal(isOriginAllowed("https://random-attacker.com", "production"), false);
+  assert.equal(isOriginAllowed("http://localhost:3000", "development"), true);
 });

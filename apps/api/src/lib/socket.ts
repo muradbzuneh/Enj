@@ -15,6 +15,7 @@ import type { Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import { prisma } from "./prisma.js";
 import { auth } from "./auth.js";
+import { isOriginAllowed } from "./origins.js";
 import { canMessage } from "./privacy.js";
 import { ensureUserSettings, isInQuietHours, notificationPreferenceFor } from "./settings.js";
 import { sanitizeMediaFields } from "./storage.js";
@@ -166,11 +167,6 @@ async function resolveSessionUser(token: string) {
 /* ------------------------------------------------------------------ */
 
 export function attachSocketServer(httpServer: HttpServer) {
-  const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:3000")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
   io = new Server(httpServer, {
     path: "/socket.io",
     cors: {
@@ -178,10 +174,7 @@ export function attachSocketServer(httpServer: HttpServer) {
       // needs an explicit CORS allowance (credentials are not used - the
       // socket authenticates with a token).
       origin: (origin, callback) => {
-        if (!origin) return callback(null, true);
-        if (allowedOrigins.includes(origin)) return callback(null, true);
-        // allow any origin in development
-        if (process.env.NODE_ENV !== "production") return callback(null, true);
+        if (isOriginAllowed(origin)) return callback(null, true);
         return callback(new Error("Origin not allowed"));
       },
       methods: ["GET", "POST"],

@@ -1,7 +1,7 @@
-import cors from "cors";
 import { getSession } from "./lib/session.js";
 import { isGoogleOAuthEnabled } from "./lib/auth.js";
 import { isResendConfigured } from "./lib/email.js";
+import { createApiCorsMiddleware } from "./lib/origins.js";
 import express from "express";
 import { commentRouter } from "./routes/comment.routes.js";
 import { likeRouter } from "./routes/like.routes.js";
@@ -24,6 +24,8 @@ import fs from "fs";
 import { sanitizeMediaFields } from "./lib/storage.js";
 import { createRateLimiter } from "./middleware/rate-limit.js";
 export const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
 
 const mutationRateLimiter = createRateLimiter({
   windowMs: 60 * 1000,
@@ -38,14 +40,18 @@ const mutationRateLimiter = createRateLimiter({
 export const UPLOAD_DIR = path.resolve(process.cwd(), "uploads");
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      callback(null, true);
-    },
-    credentials: true,
-  }),
-);
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-DNS-Prefetch-Control", "off");
+  if (req.secure || req.headers["x-forwarded-proto"] === "https") {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  next();
+});
+
+app.use(createApiCorsMiddleware());
 app.use(express.json({ limit: "1mb" }));
 
 // Strip stale `/uploads/...` URLs whose files no longer exist on disk so the

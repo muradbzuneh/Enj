@@ -1,7 +1,7 @@
 import { createServer } from "http";
-import cors from "cors";
 import { app } from "./app.js";
 import { auth } from "./lib/auth.js";
+import { createApiCorsMiddleware } from "./lib/origins.js";
 import { attachSocketServer } from "./lib/socket.js";
 import { toNodeHandler } from "better-auth/node";
 import { createRateLimiter } from "./middleware/rate-limit.js";
@@ -14,23 +14,7 @@ const authWriteLimiter = createRateLimiter({
   message: "Too many authentication attempts. Please try again later.",
 });
 
-/**
- * Single CORS implementation for the whole API.
- *
- * `app.ts` mounts the same middleware for regular API routes, but `/api/auth/*`
- * is served by the BetterAuth handler before Express runs, so it needs the
- * middleware applied explicitly here.
- *
- * The origin is echoed back (never hardcoded) so the same deployment can serve
- * the local dev server, the Vercel frontend and any other allowed origin.
- * `Vary: Origin` prevents caches from serving a stale origin to another client.
- */
-const corsMiddleware = cors({
-  origin: (origin, callback) => {
-    callback(null, true);
-  },
-  credentials: true,
-});
+const corsMiddleware = createApiCorsMiddleware();
 
 const server = createServer(async (req, res) => {
   try {
