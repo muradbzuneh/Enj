@@ -5,14 +5,15 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Mail, Lock, User, AtSign, ArrowRight, AlertCircle } from '@/components/ui/icons';
+import { Mail, Lock, User, AtSign, ArrowRight, AlertCircle, GoogleIcon } from '@/components/ui/icons';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Logo } from '../../components/ui/Logo';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { api } from '../../services/api';
 import { apiClient, ensureApiBaseUrl } from '../../lib/api/client';
-import { consumeReturnPath } from '../../lib/guest-auth';
+import { consumeReturnPath, saveReturnPath } from '../../lib/guest-auth';
 
 export interface SignupPageProps {
   onNavigate: (path: string) => void;
@@ -27,6 +28,7 @@ export const SignupPage: React.FC<SignupPageProps> = ({ onNavigate }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [usernameStatus, setUsernameStatus] = useState<
     'idle' | 'checking' | 'available' | 'taken' | 'invalid'
   >('idle');
@@ -123,6 +125,35 @@ export const SignupPage: React.FC<SignupPageProps> = ({ onNavigate }) => {
             <span>{formError}</span>
           </div>
         )}
+
+        <button
+          type="button"
+          onClick={async () => {
+            setFormError(null);
+            setIsGoogleLoading(true);
+            try {
+              const returnTo = consumeReturnPath();
+              saveReturnPath(returnTo);
+              await api.auth.signInWithGoogle(returnTo);
+            } catch (err: any) {
+              setIsGoogleLoading(false);
+              setFormError(err?.message || 'Unable to connect to Google sign-in.');
+            }
+          }}
+          disabled={isLoading || isGoogleLoading}
+          className="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#2d333b] bg-white dark:bg-[#121418] hover:bg-slate-50 dark:hover:bg-[#22272e] text-sm font-semibold text-slate-800 dark:text-[#f3f4f6] transition-colors cursor-pointer disabled:opacity-60"
+        >
+          <GoogleIcon className="w-4 h-4" />
+          <span>{isGoogleLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+        </button>
+
+        <div className="relative my-5 flex items-center">
+          <div className="flex-1 border-t border-slate-200/80 dark:border-[#2d333b]" />
+          <span className="px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+            or
+          </span>
+          <div className="flex-1 border-t border-slate-200/80 dark:border-[#2d333b]" />
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input

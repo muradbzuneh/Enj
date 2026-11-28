@@ -30,6 +30,8 @@ import {
   LogOut,
   Check,
   RefreshCw,
+  Mail,
+  GoogleIcon,
 } from '@/components/ui/icons';
 import { Input } from '../../components/ui/Input';
 import { Textarea } from '../../components/ui/Textarea';
@@ -167,6 +169,11 @@ export const SettingsProfilePage: React.FC<SettingsProfilePageProps> = ({ onNavi
 
   // Settings / privacy / notifications / media state
   const [settings, setSettings] = useState<UserSettingsData | null>(null);
+  const [authMethods, setAuthMethods] = useState<{
+    hasPassword: boolean;
+    hasGoogle: boolean;
+    providers: string[];
+  }>({ hasPassword: true, hasGoogle: false, providers: [] });
   const [isLoadingSettings, setIsLoadingSettings] = useState(true);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
 
@@ -180,6 +187,8 @@ export const SettingsProfilePage: React.FC<SettingsProfilePageProps> = ({ onNavi
   const [newPassword, setNewPassword] = useState('');
   const [revokeOthersOnPassword, setRevokeOthersOnPassword] = useState(true);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [isSendingResetEmail, setIsSendingResetEmail] = useState(false);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
@@ -192,6 +201,9 @@ export const SettingsProfilePage: React.FC<SettingsProfilePageProps> = ({ onNavi
     try {
       const bundle = await api.settings.getSettings();
       setSettings(bundle.settings);
+      if (bundle.authMethods) {
+        setAuthMethods(bundle.authMethods);
+      }
       setName(bundle.profile.name || user.name || '');
       setUsername(bundle.profile.username || user.username || '');
       setBio(user.bio || '');
@@ -970,54 +982,151 @@ export const SettingsProfilePage: React.FC<SettingsProfilePageProps> = ({ onNavi
       {/* TAB 5: SECURITY & ACCOUNT DATA */}
       {activeTab === 'security' && (
         <div className="space-y-5">
-          {/* Change Password */}
-          <form
-            onSubmit={handleChangePassword}
-            className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-6 shadow-xs space-y-4"
-          >
+          {/* Connected Sign-In Methods */}
+          <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-6 shadow-xs space-y-4">
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-[#f3f4f6]">
-                Change password
+                Sign-in methods
               </h2>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Use at least 8 characters to keep your account secure
+                Ways you can authenticate into your Enj. account
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Input
-                type="password"
-                placeholder="Current password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                required
-              />
-              <Input
-                type="password"
-                placeholder="New password (8+ chars)"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                minLength={8}
-                required
-              />
+            <div className="divide-y divide-slate-100 dark:divide-[#262a32]">
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-[#121418] border border-slate-200 dark:border-[#2d333b] flex items-center justify-center">
+                    <GoogleIcon className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-slate-900 dark:text-[#f3f4f6]">Google</p>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                      One-click OAuth sign-in
+                    </p>
+                  </div>
+                </div>
+                {authMethods.hasGoogle ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
+                    <Check className="w-3 h-3" />
+                    Connected
+                  </span>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void api.auth.signInWithGoogle('/settings/profile')}
+                  >
+                    Connect
+                  </Button>
+                )}
+              </div>
+
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-[#121418] border border-slate-200 dark:border-[#2d333b] flex items-center justify-center text-slate-600 dark:text-zinc-300">
+                    <Mail className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-slate-900 dark:text-[#f3f4f6]">
+                      Email &amp; Password
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400">{user.email}</p>
+                  </div>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                    authMethods.hasPassword
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-slate-100 dark:bg-[#22272e] text-slate-500 dark:text-zinc-400'
+                  }`}
+                >
+                  {authMethods.hasPassword ? 'Active' : 'Not set'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Change or Set Password (with Resend email reset) */}
+          <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-6 shadow-xs space-y-4">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-[#f3f4f6]">
+                  {authMethods.hasPassword ? 'Change password' : 'Set a password'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  {authMethods.hasPassword
+                    ? 'Use at least 8 characters to keep your account secure'
+                    : 'Signed in with Google — send a setup link to your email to add a password'}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={isSendingResetEmail}
+                onClick={async () => {
+                  setIsSendingResetEmail(true);
+                  try {
+                    await api.auth.requestPasswordReset(user.email);
+                    setResetEmailSent(true);
+                    showToast(`Password reset link sent to ${user.email}`, 'success');
+                  } catch (err: any) {
+                    showToast(err?.message || 'Unable to send reset email', 'error');
+                  } finally {
+                    setIsSendingResetEmail(false);
+                  }
+                }}
+                className="text-xs font-semibold text-[#FF3366] hover:underline cursor-pointer disabled:opacity-50"
+              >
+                {isSendingResetEmail
+                  ? 'Sending email...'
+                  : resetEmailSent
+                    ? 'Reset email sent ✓'
+                    : authMethods.hasPassword
+                      ? 'Forgot password? Email reset link'
+                      : 'Email password setup link'}
+              </button>
             </div>
 
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-400 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={revokeOthersOnPassword}
-                  onChange={(e) => setRevokeOthersOnPassword(e.target.checked)}
-                  className="rounded border-slate-300 text-[#FF3366] focus:ring-[#FF3366]"
-                />
-                <span>Sign out other devices after change</span>
-              </label>
+            {authMethods.hasPassword && (
+              <form onSubmit={handleChangePassword} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    type="password"
+                    placeholder="Current password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    required
+                  />
+                  <Input
+                    type="password"
+                    placeholder="New password (8+ chars)"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    minLength={8}
+                    required
+                  />
+                </div>
 
-              <Button type="submit" variant="primary" size="sm" isLoading={isChangingPassword}>
-                Update password
-              </Button>
-            </div>
-          </form>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={revokeOthersOnPassword}
+                      onChange={(e) => setRevokeOthersOnPassword(e.target.checked)}
+                      className="rounded border-slate-300 text-[#FF3366] focus:ring-[#FF3366]"
+                    />
+                    <span>Sign out other devices after change</span>
+                  </label>
+
+                  <Button type="submit" variant="primary" size="sm" isLoading={isChangingPassword}>
+                    Update password
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
 
           {/* Active Sessions */}
           <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-6 shadow-xs space-y-4">

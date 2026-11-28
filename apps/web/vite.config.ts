@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-const API_TARGET = process.env.VITE_DEV_API_TARGET || 'http://localhost:4001'
+const API_TARGET = process.env.VITE_DEV_API_TARGET || 'http://127.0.0.1:4001'
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },

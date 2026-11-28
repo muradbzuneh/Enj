@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   MessageSquare,
   Film,
@@ -10,10 +10,12 @@ import {
   Search,
   Check,
   Lock,
+  GoogleIcon,
 } from '@/components/ui/icons';
 import { Modal } from '../ui/Modal';
 import { Logo } from '../ui/Logo';
 import { Button } from '../ui/Button';
+import { api } from '../../services/api';
 import {
   AUTH_PROMPT_COPY,
   saveReturnPath,
@@ -46,6 +48,7 @@ export const GuestAuthModal: React.FC<GuestAuthModalProps> = ({
   onClose,
   onNavigate,
 }) => {
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const copy = reason ? AUTH_PROMPT_COPY[reason] : AUTH_PROMPT_COPY.general;
   const FeatureIcon = feature?.iconKey ? FEATURE_ICON_MAP[feature.iconKey] : null;
 
@@ -57,6 +60,18 @@ export const GuestAuthModal: React.FC<GuestAuthModalProps> = ({
     saveReturnPath(window.location.pathname + window.location.search);
     onClose();
     onNavigate(target);
+  };
+
+  const handleGoogle = async () => {
+    setIsGoogleLoading(true);
+    try {
+      const returnPath = window.location.pathname + window.location.search;
+      saveReturnPath(returnPath);
+      await api.auth.signInWithGoogle(returnPath);
+    } catch {
+      setIsGoogleLoading(false);
+      goTo('/login');
+    }
   };
 
   return (
@@ -120,6 +135,16 @@ export const GuestAuthModal: React.FC<GuestAuthModalProps> = ({
 
         {/* Primary & Secondary Actions */}
         <div className="space-y-2 pt-1">
+          <button
+            type="button"
+            onClick={() => void handleGoogle()}
+            disabled={isGoogleLoading}
+            className="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#2d333b] bg-white dark:bg-[#121418] hover:bg-slate-50 dark:hover:bg-[#22272e] text-sm font-semibold text-slate-800 dark:text-[#f3f4f6] transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <GoogleIcon className="w-4 h-4" />
+            <span>{isGoogleLoading ? 'Connecting...' : 'Continue with Google'}</span>
+          </button>
+
           <Button
             type="button"
             variant="primary"

@@ -19,6 +19,11 @@ export interface SettingsBundle {
     location?: string | null;
     createdAt: string;
   };
+  authMethods?: {
+    hasPassword: boolean;
+    hasGoogle: boolean;
+    providers: string[];
+  };
 }
 
 export type UpdateSettingsInput = Partial<{

@@ -15,7 +15,7 @@ export async function getSettings(req: Request, res: Response) {
   try {
     const user = res.locals.session.user;
 
-    const [settings, account] = await Promise.all([
+    const [settings, account, accounts] = await Promise.all([
       ensureUserSettings(user.id),
       prisma.user.findUnique({
         where: { id: user.id },
@@ -31,13 +31,24 @@ export async function getSettings(req: Request, res: Response) {
           createdAt: true,
         },
       }),
+      prisma.account.findMany({
+        where: { userId: user.id },
+        select: { providerId: true },
+      }),
     ]);
+
+    const providers = accounts.map((a) => a.providerId);
 
     return res.json({
       status: "success",
       data: {
         settings,
         profile: account,
+        authMethods: {
+          hasPassword: providers.includes("credential"),
+          hasGoogle: providers.includes("google"),
+          providers,
+        },
       },
     });
   } catch (error) {

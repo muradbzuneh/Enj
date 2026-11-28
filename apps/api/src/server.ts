@@ -36,11 +36,14 @@ const server = createServer(async (req, res) => {
   try {
     const url = req.url || "";
 
-    if (url.startsWith("/api/auth")) {
+    if (url === "/api/auth" || url.startsWith("/api/auth/") || url.startsWith("/api/auth?")) {
       corsMiddleware(req, res, () => {
         const isAuthCredentialPost =
           req.method === "POST" &&
-          (url.startsWith("/api/auth/sign-in") || url.startsWith("/api/auth/sign-up"));
+          (url.startsWith("/api/auth/sign-in") ||
+            url.startsWith("/api/auth/sign-up") ||
+            url.startsWith("/api/auth/request-password-reset") ||
+            url.startsWith("/api/auth/reset-password"));
 
         const runAuth = () => {
           authHandler(req, res).catch((err) => {

@@ -33,6 +33,12 @@ const LoginPage = lazy(() =>
 const SignupPage = lazy(() =>
   import('./pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })),
 );
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
 const SearchPage = lazy(() =>
   import('./pages/search/SearchPage').then((m) => ({ default: m.SearchPage })),
 );
@@ -119,6 +125,10 @@ function RouterApp() {
     pageContent = <LoginPage onNavigate={navigate} />;
   } else if (currentPath === '/signup') {
     pageContent = <SignupPage onNavigate={navigate} />;
+  } else if (currentPath === '/forgot-password') {
+    pageContent = <ForgotPasswordPage onNavigate={navigate} />;
+  } else if (currentPath === '/reset-password') {
+    pageContent = <ResetPasswordPage onNavigate={navigate} />;
   } else if (currentPath === '/reels') {
     pageContent = (
       <ReelsPage
@@ -199,7 +209,11 @@ function RouterApp() {
     );
   }
 
-  const isAuthPage = currentPath === '/login' || currentPath === '/signup';
+  const isAuthPage =
+    currentPath === '/login' ||
+    currentPath === '/signup' ||
+    currentPath === '/forgot-password' ||
+    currentPath === '/reset-password';
 
   const wrappedPageContent = (
     <Suspense fallback={<PostSkeleton />}>

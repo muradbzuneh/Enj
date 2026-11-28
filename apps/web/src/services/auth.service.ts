@@ -45,6 +45,52 @@ export const authService = {
     await apiClient.post("/api/auth/sign-out");
   },
 
+  async getAuthConfig(): Promise<{ google: boolean; passwordResetEmail: boolean }> {
+    try {
+      const res = await apiClient.get<{ google?: boolean; passwordResetEmail?: boolean }>(
+        "/api/auth-config",
+      );
+      return {
+        google: Boolean(res?.google),
+        passwordResetEmail: Boolean(res?.passwordResetEmail),
+      };
+    } catch {
+      return { google: false, passwordResetEmail: false };
+    }
+  },
+
+  async signInWithGoogle(callbackPath = "/"): Promise<void> {
+    const safePath = callbackPath.startsWith("/") ? callbackPath : "/";
+    const origin = window.location.origin;
+    const res = await apiClient.post<{ url?: string; redirect?: boolean }>(
+      "/api/auth/sign-in/social",
+      {
+        provider: "google",
+        callbackURL: `${origin}${safePath}`,
+        errorCallbackURL: `${origin}/login`,
+      },
+    );
+    if (res?.url) {
+      window.location.href = res.url;
+      return;
+    }
+    throw new Error("Unable to start Google sign-in.");
+  },
+
+  async requestPasswordReset(email: string): Promise<void> {
+    await apiClient.post("/api/auth/request-password-reset", {
+      email: email.trim(),
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+  },
+
+  async resetPassword(newPassword: string, token: string): Promise<void> {
+    await apiClient.post("/api/auth/reset-password", {
+      newPassword,
+      token,
+    });
+  },
+
   async me(): Promise<User | null> {
     return this.getCurrentUser();
   },

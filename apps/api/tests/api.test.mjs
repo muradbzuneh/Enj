@@ -21,6 +21,7 @@ import {
 import { extractMentionUsernames } from "../dist/lib/mentions.js";
 import { createRateLimiter } from "../dist/middleware/rate-limit.js";
 import { TtlCache } from "../dist/lib/ttl-cache.js";
+import { buildPasswordResetEmail } from "../dist/lib/email.js";
 import { GUEST_REELS_PREVIEW_LIMIT } from "../dist/controllers/feed.controller.js";
 import { app } from "../dist/app.js";
 
@@ -243,6 +244,20 @@ test("Express app serves /api/health, returns 200 null for unauthenticated /api/
       method: "DELETE",
     });
     assert.equal(deleteMsgRes.status, 401);
+
+    const authCfgRes = await fetch(`${baseUrl}/api/auth-config`);
+    assert.equal(authCfgRes.status, 200);
+    const authCfgJson = await authCfgRes.json();
+    assert.equal(typeof authCfgJson.google, "boolean");
+    assert.equal(typeof authCfgJson.passwordResetEmail, "boolean");
+
+    const resetEmail = buildPasswordResetEmail({
+      name: "Alice <script>",
+      resetUrl: "https://enj.app/reset-password?token=abc&x=1",
+    });
+    assert.equal(resetEmail.subject, "Reset your Enj. password");
+    assert.equal(resetEmail.html.includes("&lt;script&gt;"), true);
+    assert.equal(resetEmail.html.includes("https://enj.app/reset-password?token=abc&amp;x=1"), true);
 
     assert.equal(GUEST_REELS_PREVIEW_LIMIT, 5);
   } finally {

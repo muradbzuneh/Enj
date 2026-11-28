@@ -127,3 +127,33 @@ export const VolumeX = createMaterialIcon('volume-off-rounded');
 export const Wand2 = createMaterialIcon('auto-fix');
 export const X = createMaterialIcon('close-rounded');
 export const Zap = createMaterialIcon('bolt-rounded');
+
+/** Official multicolor Google 'G' brand logo per Google Sign-In guidelines. */
+export const GoogleIcon: React.FC<React.SVGAttributes<SVGSVGElement>> = ({
+  className = 'w-4 h-4',
+  ...rest
+}) => (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className={`shrink-0 inline-block ${className}`}
+    {...rest}
+  >
+    <path
+      fill="#4285F4"
+      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.3 0 6.08-1.09 8.105-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.225 1.18-3.24 0-5.985-2.19-6.965-5.14H1.03v3.14C3.055 21.19 7.215 24 12 24Z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.035 14.03a7.17 7.17 0 0 1 0-4.06V6.83H1.03a11.98 11.98 0 0 0 0 10.34l4.005-3.14Z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.795 0 3.405.62 4.67 1.83l3.5-3.5C18.075 1.19 15.295 0 12 0 7.215 0 3.055 2.81 1.03 6.83l4.005 3.14C6.015 6.94 8.76 4.75 12 4.75Z"
+    />
+  </svg>
+);

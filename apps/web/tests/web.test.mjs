@@ -252,6 +252,24 @@ test("authService, likesService, postsService, and bookmarkService handle API co
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
+    if (String(url).endsWith("/api/auth-config")) {
+      return new Response(
+        JSON.stringify({ status: "ok", google: true, passwordResetEmail: true }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (String(url).endsWith("/api/auth/request-password-reset") && init?.method === "POST") {
+      return new Response(JSON.stringify({ status: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (String(url).endsWith("/api/auth/reset-password") && init?.method === "POST") {
+      return new Response(JSON.stringify({ status: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
 
     return new Response("{}", { status: 404 });
   };
@@ -325,6 +343,12 @@ test("authService, likesService, postsService, and bookmarkService handle API co
 
   const sessions = await settingsService.getSessions();
   assert.equal(sessions[0].device, "Chrome on Windows");
+
+  const authCfg = await authService.getAuthConfig();
+  assert.equal(authCfg.google, true);
+  assert.equal(authCfg.passwordResetEmail, true);
+  await authService.requestPasswordReset("alice@example.com");
+  await authService.resetPassword("newsecret123", "tok-1");
 });
 
 test("guest auth helpers manage return paths, draft posts, and contextual copy", async () => {

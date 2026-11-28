@@ -1,5 +1,7 @@
 import cors from "cors";
 import { getSession } from "./lib/session.js";
+import { isGoogleOAuthEnabled } from "./lib/auth.js";
+import { isResendConfigured } from "./lib/email.js";
 import express from "express";
 import { commentRouter } from "./routes/comment.routes.js";
 import { likeRouter } from "./routes/like.routes.js";
@@ -62,6 +64,14 @@ app.use("/api", (req, res, next) => {
 });
 
 app.use("/uploads", express.static(UPLOAD_DIR));
+
+app.get("/api/auth-config", (_req, res) => {
+  return res.json({
+    status: "ok",
+    google: isGoogleOAuthEnabled,
+    passwordResetEmail: isResendConfigured(),
+  });
+});
 
 app.get("/api/me", async (req, res) => {
   try {
