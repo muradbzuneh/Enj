@@ -1,15 +1,14 @@
 /**
- * Stories Carousel Tray Component for ENJ.
- * 
- * Displays active stories in an interactive horizontal carousel.
- * Includes "+ Your Story" trigger and unread story indicator rings
- * styled with the brand coral-amber sunset gradient.
+ * StoryBar Component
+ * Combines Telegram/Instagram segmented story progress rings with TikTok-style media indicators
+ * in a clean horizontal creator tray.
  */
 
-import React from 'react';
-import { Plus, Sparkles, Eye } from '@/components/ui/icons';
+import React, { useMemo, useId } from 'react';
 import { Avatar } from '../ui/Avatar';
+import { Plus, Eye, Play } from '@/components/ui/icons';
 import { useAuth } from '../../context/AuthContext';
+import { isVideoMediaUrl } from '../../lib/resolveMediaUrl';
 import type { Story } from '../../types';
 
 export interface StoryBarProps {
@@ -18,6 +17,83 @@ export interface StoryBarProps {
   onOpenCreateStory: () => void;
 }
 
+interface AuthorStoryGroup {
+  authorId: string;
+  author: Story['author'];
+  representative: Story;
+  targetIndex: number;
+  segments: boolean[];
+  hasUnviewed: boolean;
+  hasVideo: boolean;
+  maxViews: number;
+}
+
+const StorySegmentedRing: React.FC<{
+  segments: boolean[];
+  size?: number;
+}> = ({ segments, size = 68 }) => {
+  const gradId = useId();
+  const visibleSegments = segments.length > 12 ? segments.slice(0, 12) : segments;
+  const count = visibleSegments.length;
+  const strokeWidth = 2.5;
+  const radius = (size - strokeWidth) / 2 - 1;
+  const circumference = 2 * Math.PI * radius;
+  const center = size / 2;
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      className="absolute inset-0 pointer-events-none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#FF3366" />
+          <stop offset="55%" stopColor="#FF6B4A" />
+          <stop offset="100%" stopColor="#FFAA00" />
+        </linearGradient>
+      </defs>
+
+      {count <= 1 ? (
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
+          strokeWidth={strokeWidth}
+          stroke={visibleSegments[0] ? undefined : `url(#${gradId})`}
+          className={visibleSegments[0] ? 'stroke-slate-300 dark:stroke-[#383e4a]' : undefined}
+        />
+      ) : (
+        visibleSegments.map((isViewed, idx) => {
+          const gap = count >= 8 ? 4.2 : 5.5;
+          const segLen = Math.max(4, (circumference - count * gap) / count);
+          const offset = -(idx * (segLen + gap));
+
+          return (
+            <circle
+              key={idx}
+              cx={center}
+              cy={center}
+              r={radius}
+              fill="none"
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
+              strokeDasharray={`${segLen} ${circumference - segLen}`}
+              strokeDashoffset={offset}
+              transform={`rotate(-90 ${center} ${center})`}
+              stroke={isViewed ? undefined : `url(#${gradId})`}
+              className={isViewed ? 'stroke-slate-300 dark:stroke-[#383e4a]' : undefined}
+            />
+          );
+        })
+      )}
+    </svg>
+  );
+};
+
 export const StoryBar: React.FC<StoryBarProps> = ({
   stories,
   onOpenStory,
@@ -25,156 +101,204 @@ export const StoryBar: React.FC<StoryBarProps> = ({
 }) => {
   const { user } = useAuth();
 
-  // Find if current user has an active story
-  const myStories = user ? stories.filter((s) => s.authorId === user.id) : [];
-  const otherStories = stories.filter((s) => !user || s.authorId !== user.id);
-
-  // Group other users' stories by author so each creator appears once in the tray,
-  // opening at their first unviewed story while preserving the global `stories` indices.
-  const groupedAuthors = React.useMemo(() => {
-    const byAuthor = new Map<
+  const { myGroup, otherGroups } = useMemo(() => {
+    const groupsMap = new Map<
       string,
-      { representative: Story; targetIndex: number; hasUnviewed: boolean; count: number }
+      {
+        authorId: string;
+        author: Story['author'];
+        items: Array<{ story: Story; index: number }>;
+      }
     >();
 
-    otherStories.forEach((story) => {
-      const globalIndex = stories.findIndex((s) => s.id === story.id);
-      const unviewed = !story.isViewed;
-      const existing = byAuthor.get(story.authorId);
-
-      if (!existing) {
-        byAuthor.set(story.authorId, {
-          representative: story,
-          targetIndex: globalIndex >= 0 ? globalIndex : 0,
-          hasUnviewed: unviewed,
-          count: 1,
-        });
+    stories.forEach((story, index) => {
+      const existing = groupsMap.get(story.authorId);
+      if (existing) {
+        existing.items.push({ story, index });
       } else {
-        existing.count += 1;
-        if (unviewed && !existing.hasUnviewed) {
-          existing.hasUnviewed = true;
-          existing.representative = story;
-          existing.targetIndex = globalIndex >= 0 ? globalIndex : existing.targetIndex;
-        }
+        groupsMap.set(story.authorId, {
+          authorId: story.authorId,
+          author: story.author,
+          items: [{ story, index }],
+        });
       }
     });
 
-    return Array.from(byAuthor.values());
-  }, [otherStories, stories]);
+    const toAuthorGroup = (entry: {
+      authorId: string;
+      author: Story['author'];
+      items: Array<{ story: Story; index: number }>;
+    }): AuthorStoryGroup => {
+      const firstUnviewed = entry.items.find((x) => !x.story.isViewed);
+      const chosen = firstUnviewed ?? entry.items[0];
+      const segments = entry.items.map((x) => Boolean(x.story.isViewed));
+      const maxViews = entry.items.reduce(
+        (acc, x) => Math.max(acc, x.story.viewCount ?? 0),
+        0,
+      );
+
+      return {
+        authorId: entry.authorId,
+        author: entry.author,
+        representative: chosen.story,
+        targetIndex: chosen.index,
+        segments,
+        hasUnviewed: segments.some((viewed) => !viewed),
+        hasVideo: isVideoMediaUrl(chosen.story.mediaUrl),
+        maxViews,
+      };
+    };
+
+    let own: AuthorStoryGroup | null = null;
+    const others: AuthorStoryGroup[] = [];
+
+    for (const entry of groupsMap.values()) {
+      const built = toAuthorGroup(entry);
+      if (user && entry.authorId === user.id) {
+        own = built;
+      } else {
+        others.push(built);
+      }
+    }
+
+    // Unviewed creators first, preserving original feed order within each bucket
+    others.sort((a, b) => Number(b.hasUnviewed) - Number(a.hasUnviewed));
+
+    return { myGroup: own, otherGroups: others };
+  }, [stories, user]);
 
   return (
-    <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-3.5 sm:p-4 shadow-xs transition-colors">
-      <div className="flex items-center gap-3.5 overflow-x-auto pb-1 scrollbar-none select-none">
-        {/* "+ Your Story" button */}
-        <div className="flex flex-col items-center gap-1.5 shrink-0">
-          <div className="group relative">
-            <button
-              type="button"
-              onClick={
-                myStories.length > 0
-                  ? () => {
-                      const idx = stories.findIndex((s) => s.id === myStories[0].id);
-                      onOpenStory(myStories[0], idx >= 0 ? idx : 0);
-                    }
-                  : onOpenCreateStory
-              }
-              className="cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3366] rounded-full block"
-              aria-label={myStories.length > 0 ? 'View your story' : 'Create new story'}
-            >
-              {/* Outer ring */}
-              <div
-                className={`p-0.5 rounded-full transition-transform duration-200 group-hover:scale-105 ${
-                  myStories.length > 0
-                    ? 'bg-gradient-to-tr from-[#FF3366] via-[#FF5E7E] to-[#FFAA00]'
-                    : 'border-2 border-dashed border-slate-300 dark:border-zinc-600'
-                }`}
-              >
-                <div className="p-0.5 bg-white dark:bg-[#1a1d23] rounded-full">
+    <section
+      aria-label="Stories"
+      className="bg-white dark:bg-[#15181e] border border-slate-200/80 dark:border-[#242933] rounded-2xl px-3.5 py-3 shadow-xs transition-colors"
+    >
+      <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar py-0.5">
+        {/* Your Story Slot */}
+        <div className="flex flex-col items-center gap-1.5 shrink-0 w-[72px]">
+          <div className="relative w-[68px] h-[68px] flex items-center justify-center">
+            {myGroup ? (
+              <>
+                <StorySegmentedRing segments={myGroup.segments} size={68} />
+                <button
+                  type="button"
+                  onClick={() => onOpenStory(myGroup.representative, myGroup.targetIndex)}
+                  aria-label="View your story"
+                  className="w-[58px] h-[58px] rounded-full p-[2px] bg-white dark:bg-[#15181e] cursor-pointer transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3366]"
+                >
                   <Avatar
-                    src={user?.image}
-                    name={user?.name || 'You'}
-                    size="md"
-                    className="ring-0"
+                    src={user?.image ?? myGroup.author.image}
+                    name={user?.name ?? myGroup.author.name}
+                    size="lg"
+                    className="!w-full !h-full"
                   />
-                </div>
-              </div>
-            </button>
+                </button>
 
-            {/* Plus badge */}
-            <button
-              type="button"
-              onClick={onOpenCreateStory}
-              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#FF3366] text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#1a1d23] hover:bg-[#EE2055] hover:scale-105 active:scale-95 transition-transform cursor-pointer"
-              aria-label="Add story"
-              title="Add story"
-            >
-              <Plus className="w-3 h-3 stroke-[3]" />
-            </button>
+                {/* Quick Add Story (+) */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenCreateStory();
+                  }}
+                  title="Add another story"
+                  aria-label="Add another story"
+                  className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#FF3366] hover:bg-[#e11d48] text-white border-2 border-white dark:border-[#15181e] flex items-center justify-center shadow-sm transition-transform hover:scale-105 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                </button>
+
+                {/* View Count Pill when viewed */}
+                {myGroup.maxViews > 0 && (
+                  <span className="absolute -top-1 -right-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-slate-900/85 dark:bg-[#222731] text-white text-[9px] font-semibold border border-white/15 shadow-sm pointer-events-none">
+                    <Eye className="w-2.5 h-2.5 text-slate-300" />
+                    {myGroup.maxViews}
+                  </span>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenCreateStory}
+                aria-label="Add story"
+                className="group relative w-[64px] h-[64px] rounded-full border border-dashed border-slate-300 dark:border-[#343b48] hover:border-[#FF3366]/70 dark:hover:border-[#FF3366]/70 p-[3px] flex items-center justify-center cursor-pointer transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3366]"
+              >
+                <Avatar
+                  src={user?.image}
+                  name={user?.name || 'You'}
+                  size="lg"
+                  className="!w-full !h-full opacity-90 group-hover:opacity-100 transition-opacity"
+                />
+                <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#FF3366] group-hover:bg-[#e11d48] text-white border-2 border-white dark:border-[#15181e] flex items-center justify-center shadow-sm transition-transform group-hover:scale-105">
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                </span>
+              </button>
+            )}
           </div>
 
-          <span className="text-[11px] font-semibold text-slate-700 dark:text-zinc-300 max-w-[64px] truncate text-center">
-            {myStories.length > 0 ? 'Your Story' : 'Add Story'}
+          <span className="text-[11px] font-semibold text-slate-700 dark:text-zinc-300 truncate max-w-[70px] text-center leading-tight">
+            Your story
           </span>
-          {myStories.length > 0 && (myStories[0].viewCount ?? 0) > 0 && (
-            <span className="text-[10px] text-slate-400 dark:text-zinc-500 flex items-center gap-0.5">
-              <Eye className="w-3 h-3" />
-              {myStories[0].viewCount}
-            </span>
-          )}
         </div>
 
-        {/* Community member stories (grouped per creator) */}
-        {groupedAuthors.map(({ representative: story, targetIndex, hasUnviewed, count }) => {
-          return (
-            <button
-              key={story.authorId}
-              type="button"
-              onClick={() => onOpenStory(story, targetIndex)}
-              className="group flex flex-col items-center gap-1.5 shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3366] rounded-full"
-            >
-              {/* Gradient ring for unread, subtle ring for viewed */}
-              <div
-                className={`p-0.5 rounded-full transition-transform duration-200 group-hover:scale-105 ${
-                  hasUnviewed
-                    ? 'bg-gradient-to-tr from-[#FF3366] via-[#FF5E7E] to-[#FFAA00] shadow-xs shadow-[#FF3366]/20'
-                    : 'bg-slate-200 dark:bg-zinc-700'
-                }`}
-              >
-                <div className="p-0.5 bg-white dark:bg-[#1a1d23] rounded-full relative">
-                  <Avatar
-                    src={story.author.image}
-                    name={story.author.name}
-                    size="md"
-                    className="ring-0"
-                  />
-                  {story.moodEmoji && (
-                    <span className="absolute -bottom-1 -right-1 text-xs select-none">
-                      {story.moodEmoji}
-                    </span>
-                  )}
-                  {count > 1 && (
-                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-slate-900/80 dark:bg-zinc-800 text-white text-[9px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-[#1a1d23]">
-                      {count}
-                    </span>
-                  )}
-                </div>
+        {/* Creator Story Slots */}
+        {otherGroups.map((group) => (
+          <button
+            key={group.authorId}
+            type="button"
+            onClick={() => onOpenStory(group.representative, group.targetIndex)}
+            className="group flex flex-col items-center gap-1.5 shrink-0 w-[72px] cursor-pointer focus:outline-none"
+          >
+            <div className="relative w-[68px] h-[68px] flex items-center justify-center">
+              <StorySegmentedRing segments={group.segments} size={68} />
+              <div className="w-[58px] h-[58px] rounded-full p-[2px] bg-white dark:bg-[#15181e] transition-transform duration-150 group-hover:scale-[1.03] group-active:scale-95">
+                <Avatar
+                  src={group.author.image}
+                  name={group.author.name}
+                  size="lg"
+                  className="!w-full !h-full"
+                />
               </div>
 
-              <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200 max-w-[64px] truncate text-center transition-colors">
-                {story.author.name.split(' ')[0]}
-              </span>
-            </button>
-          );
-        })}
+              {group.hasVideo ? (
+                <span
+                  title="Video story"
+                  className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-slate-900 dark:bg-[#222731] text-white border-2 border-white dark:border-[#15181e] flex items-center justify-center shadow-sm"
+                >
+                  <Play filled className="w-2.5 h-2.5 text-[#FF3366] translate-x-[0.5px]" />
+                </span>
+              ) : group.representative.moodEmoji ? (
+                <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white dark:bg-[#20242d] border border-slate-200 dark:border-[#323846] flex items-center justify-center text-[11px] leading-none shadow-xs">
+                  {group.representative.moodEmoji}
+                </span>
+              ) : null}
+            </div>
 
-        {/* Quick prompt if list is short */}
-        {groupedAuthors.length === 0 && (
-          <div className="flex items-center gap-2 pl-3 text-xs text-slate-400 dark:text-zinc-500 italic">
-            <Sparkles className="w-3.5 h-3.5 text-[#FF3366]" />
-            <span>Be the first to share a story today!</span>
+            <span
+              className={`text-[11px] truncate max-w-[70px] text-center leading-tight transition-colors ${
+                group.hasUnviewed
+                  ? 'font-semibold text-slate-900 dark:text-zinc-100'
+                  : 'font-medium text-slate-500 dark:text-zinc-400'
+              }`}
+            >
+              {group.author.username || group.author.name.split(' ')[0]}
+            </span>
+          </button>
+        ))}
+
+        {/* Clean Empty State Prompt when no other stories exist */}
+        {stories.length === 0 && (
+          <div className="flex items-center self-center pl-2 pr-4 py-2">
+            <div className="flex flex-col gap-0.5">
+              <p className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
+                No active stories right now
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                Share a photo, short clip, or quick update for the next 24h.
+              </p>
+            </div>
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 };

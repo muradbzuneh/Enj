@@ -1,23 +1,26 @@
 /**
- * Create / Publish Story Modal for ENJ.
- * 
- * Allows users to author a 24-hour Story with:
- * - Expressive rich gradients or image background
- * - Drag-and-drop or file upload for photos, plus curated presets and URL input
- * - Custom message / caption
- * - Mood emoji stickers
- * - Live 9:16 mobile story preview
+ * CreateStoryModal Component
+ * 9:16 Direct Story Composer combining Instagram canvas simplicity, Telegram caption placement,
+ * and TikTok-ready photo/video uploads without stock clutter.
  */
 
-import React, { useState, useRef } from 'react';
-import { X, Sparkles, Image as ImageIcon, Check, Palette, Smile, Upload, Link as LinkIcon, Trash2 } from '@/components/ui/icons';
-import { Button } from '../ui/Button';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  X,
+  Upload,
+  Image as ImageIcon,
+  Link,
+  Trash2,
+  Check,
+  Palette,
+} from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
 import { uploadFile } from '../../lib/upload';
-import { resolveMediaUrl, isVideoMediaUrl } from '../../lib/resolveMediaUrl';
+import { isVideoMediaUrl, resolveMediaUrl } from '../../lib/resolveMediaUrl';
+import { STORY_BACKGROUNDS, STORY_MOOD_EMOJIS } from './storyTheme';
 import type { Story } from '../../types';
 
 export interface CreateStoryModalProps {
@@ -26,23 +29,7 @@ export interface CreateStoryModalProps {
   onStoryCreated: (newStory: Story) => void;
 }
 
-const GRADIENT_PRESETS = [
-  { id: 'sunset', label: 'Sunset Glow', class: 'from-[#FF3366] via-[#FF5E7E] to-[#FFAA00]' },
-  { id: 'aurora', label: 'Midnight Aurora', class: 'from-[#1E1B4B] via-[#4338CA] to-[#06B6D4]' },
-  { id: 'peach', label: 'Peach Sorbet', class: 'from-[#FB7185] via-[#F43F5E] to-[#FB923C]' },
-  { id: 'emerald', label: 'Emerald Dew', class: 'from-[#047857] via-[#10B981] to-[#34D399]' },
-  { id: 'berry', label: 'Berry Velvet', class: 'from-[#701A75] via-[#C026D3] to-[#F472B6]' },
-  { id: 'obsidian', label: 'Obsidian Sleek', class: 'from-[#0F172A] via-[#1E293B] to-[#334155]' },
-];
-
-const MOOD_EMOJIS = ['✨', '🚀', '🔥', '💡', '☕', '🎨', '💻', '🎧', '🌴', '❤️'];
-
-const PHOTO_PRESETS = [
-  { label: 'Workspace', url: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=800&auto=format&fit=crop&q=80' },
-  { label: 'Code', url: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=800&auto=format&fit=crop&q=80' },
-  { label: 'Architecture', url: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800&auto=format&fit=crop&q=80' },
-  { label: 'Nature', url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&auto=format&fit=crop&q=80' },
-];
+const MAX_STORY_TEXT = 220;
 
 export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
   isOpen,
@@ -53,301 +40,447 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
   const { showToast } = useToast();
 
   const [textContent, setTextContent] = useState('');
-  const [selectedGradient, setSelectedGradient] = useState(GRADIENT_PRESETS[0].class);
-  const [selectedEmoji, setSelectedEmoji] = useState('✨');
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [uploadedKind, setUploadedKind] = useState<'image' | 'video' | null>(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
-  const [urlInputValue, setUrlInputValue] = useState('');
+  const [urlDraft, setUrlDraft] = useState('');
+  const [selectedBg, setSelectedBg] = useState(STORY_BACKGROUNDS[0]);
+  const [selectedEmoji, setSelectedEmoji] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting && !isUploading) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, isUploading, onClose]);
 
   if (!isOpen) return null;
 
-  const handleFileUpload = async (file: File) => {
-    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
-      showToast('Please upload a valid image or video file', 'error');
+  const isVideo = uploadedKind === 'video' || isVideoMediaUrl(mediaUrl);
+  const hasContent = Boolean(textContent.trim() || mediaUrl);
+  const resolvedMedia = mediaUrl ? resolveMediaUrl(mediaUrl) : '';
+
+  const handleReset = () => {
+    setTextContent('');
+    setMediaUrl(null);
+    setUploadedKind(null);
+    setUrlDraft('');
+    setShowUrlInput(false);
+    setSelectedEmoji('');
+    setSelectedBg(STORY_BACKGROUNDS[0]);
+  };
+
+  const handleClose = () => {
+    if (isUploading || isSubmitting) return;
+    handleReset();
+    onClose();
+  };
+
+  const processSelectedFile = async (file: File) => {
+    const isMedia = file.type.startsWith('image/') || file.type.startsWith('video/');
+    if (!isMedia) {
+      showToast('Please choose an image or video file.', 'error');
       return;
     }
-    if (file.size > 20 * 1024 * 1024) {
-      showToast('File size exceeds 20MB limit', 'error');
+    if (file.size > 50 * 1024 * 1024) {
+      showToast('File size must be under 50MB.', 'error');
       return;
     }
 
-    // Upload to R2 (or the local fallback) instead of inlining a base64 data
-    // URL in the database - a story photo or clip can easily be several megabytes.
     setIsUploading(true);
     try {
-      const { url } = await uploadFile(file);
-      setMediaUrl(url);
-      showToast('Media attached to story', 'success');
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to upload media', 'error');
+      const result = await uploadFile(file);
+      setMediaUrl(result.url);
+      setUploadedKind(result.type);
+      setShowUrlInput(false);
+      setUrlDraft('');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to upload media.', 'error');
     } finally {
       setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) void processSelectedFile(file);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileUpload(e.dataTransfer.files[0]);
+    const file = e.dataTransfer.files?.[0];
+    if (file) void processSelectedFile(file);
+  };
+
+  const handleApplyUrl = () => {
+    const trimmed = urlDraft.trim();
+    if (!trimmed) return;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      showToast('Enter a valid http:// or https:// media URL.', 'error');
+      return;
     }
+    setMediaUrl(trimmed);
+    setUploadedKind(isVideoMediaUrl(trimmed) ? 'video' : 'image');
+    setShowUrlInput(false);
+  };
+
+  const clearMedia = () => {
+    setMediaUrl(null);
+    setUploadedKind(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!textContent.trim() && !mediaUrl) {
-      showToast('Please add a thought or photo to your story', 'error');
-      return;
-    }
+    if (!hasContent || isUploading || isSubmitting) return;
 
     setIsSubmitting(true);
     try {
-      const created = await api.stories.create({
+      const newStory = await api.stories.create({
         textContent: textContent.trim(),
         mediaUrl: mediaUrl || null,
-        gradient: selectedGradient,
-        moodEmoji: selectedEmoji,
+        gradient: selectedBg.gradient,
+        moodEmoji: selectedEmoji || undefined,
       });
-
-      showToast('Story published! Live for 24 hours', 'success');
-      onStoryCreated(created);
+      onStoryCreated(newStory);
+      showToast('Story published for 24 hours.', 'success');
+      handleReset();
       onClose();
-      // Reset form
-      setTextContent('');
-      setMediaUrl(null);
-      setUrlInputValue('');
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to publish story', 'error');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not publish story.', 'error');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div
-        className="bg-white dark:bg-[#1a1d23] border border-slate-200 dark:border-[#2d333b] rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[92vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Left / Top: Live Story Preview (9:16 aspect ratio look) */}
-        <div className="w-full md:w-64 bg-slate-100 dark:bg-[#121418] p-4 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-slate-200 dark:border-[#2d333b] shrink-0">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500 mb-2.5">
-            Live Preview
-          </span>
-
-          <div
-            className={`w-48 h-80 rounded-2xl relative overflow-hidden shadow-md flex flex-col justify-between p-3.5 bg-gradient-to-tr ${selectedGradient} text-white transition-all`}
-          >
-            {/* Background media if set */}
-            {mediaUrl && (
-              isVideoMediaUrl(mediaUrl) ? (
-                <video
-                  src={resolveMediaUrl(mediaUrl)}
-                  className="absolute inset-0 w-full h-full object-cover opacity-85"
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                />
-              ) : (
-                <img
-                  src={resolveMediaUrl(mediaUrl)}
-                  alt="Story background"
-                  className="absolute inset-0 w-full h-full object-cover mix-blend-overlay opacity-80"
-                />
-              )
-            )}
-            <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60 pointer-events-none" />
-
-            {/* Author bar inside story */}
-            <div className="relative z-10 flex items-center justify-between">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Avatar src={user?.image} name={user?.name || 'You'} size="xs" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold leading-tight truncate">
-                    {user?.name || 'You'}
-                  </p>
-                  <span className="text-[9px] text-white/80 leading-tight">Just now</span>
-                </div>
-              </div>
-
-              {selectedEmoji && (
-                <span className="text-sm select-none drop-shadow-sm">{selectedEmoji}</span>
-              )}
-            </div>
-
-            {/* Main story text */}
-            <div className="relative z-10 my-auto text-center px-1">
-              <p
-                className={`font-bold drop-shadow-md break-words ${
-                  textContent.length < 50
-                    ? 'text-base sm:text-lg leading-snug'
-                    : 'text-xs sm:text-sm leading-normal'
-                }`}
-              >
-                {textContent || 'Tap on the right to type your story...'}
-              </p>
-            </div>
-
-            {/* Footer indicator */}
-            <div className="relative z-10 text-center">
-              <span className="text-[9px] font-medium tracking-wide text-white/75 uppercase">
-                ENJ Story
-              </span>
-            </div>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="New Story"
+    >
+      <div className="w-full max-w-[780px] max-h-[92vh] bg-[#111318] border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+        {/* Compact Studio Header */}
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-white/10">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isUploading || isSubmitting}
+              aria-label="Close story studio"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <h2 className="text-sm font-bold text-white tracking-tight">New Story</h2>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/8 text-zinc-300 border border-white/10">
+              24h
+            </span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!hasContent || isUploading || isSubmitting}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#FF3366] hover:bg-[#e11d48] text-white text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {isUploading ? (
+              'Uploading...'
+            ) : isSubmitting ? (
+              'Sharing...'
+            ) : (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                Share story
+              </>
+            )}
+          </button>
         </div>
 
-        {/* Right: Controls Form */}
-        <div className="flex-1 p-5 md:p-6 overflow-y-auto flex flex-col justify-between">
-          <div className="space-y-4">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-[#262a32]">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#FF3366] to-[#FFAA00] flex items-center justify-center text-white">
-                  <Sparkles className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-[#f3f4f6]">
-                    Create a Story
-                  </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                    Disappears automatically after 24 hours
-                  </p>
+        {/* Main Studio Workspace */}
+        <form
+          onSubmit={handleSubmit}
+          className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col md:flex-row items-center md:items-stretch justify-center gap-6"
+        >
+          {/* Left: Live 9:16 Preview Canvas */}
+          <div className="shrink-0 flex flex-col items-center gap-2">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={`relative aspect-[9/16] w-[240px] sm:w-[272px] rounded-2xl overflow-hidden shadow-2xl border transition-all bg-gradient-to-br ${selectedBg.gradient} ${
+                isDragging ? 'border-[#FF3366] ring-2 ring-[#FF3366]/40 scale-[1.01]' : 'border-white/15'
+              }`}
+            >
+              {/* Crisp Full-Bleed Media (no opacity wash or blend distortion) */}
+              {mediaUrl && (
+                <>
+                  {isVideo ? (
+                    <video
+                      src={resolvedMedia}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={resolvedMedia}
+                      alt="Story media preview"
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                  )}
+                  <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/60 to-transparent pointer-events-none" />
+                  <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/75 via-black/30 to-transparent pointer-events-none" />
+                </>
+              )}
+
+              {/* Simulated Viewer Header Overlay */}
+              <div className="relative z-10 px-3 pt-2.5 flex flex-col gap-2 pointer-events-none">
+                <div className="h-[2.5px] w-full rounded-full bg-white/85" />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Avatar src={user?.image} name={user?.name || 'You'} size="xs" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-white truncate drop-shadow-sm">
+                        {user?.name || 'You'}
+                      </p>
+                    </div>
+                    <span className="text-[10px] text-white/75">Just now</span>
+                  </div>
+                  {selectedEmoji && (
+                    <span className="text-sm leading-none bg-black/35 backdrop-blur-sm px-1.5 py-0.5 rounded-full border border-white/15">
+                      {selectedEmoji}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-[#f3f4f6] hover:bg-slate-100 dark:hover:bg-[#22272e] transition-colors cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+              {/* Remove Media Quick Button */}
+              {mediaUrl && !isUploading && (
+                <button
+                  type="button"
+                  onClick={clearMedia}
+                  aria-label="Remove attached media"
+                  className="absolute top-11 right-2.5 z-20 w-7 h-7 rounded-full bg-black/60 hover:bg-rose-600 text-white flex items-center justify-center backdrop-blur-md border border-white/15 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
 
-            {/* Photo Attachment with Drag and Drop */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300 flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-[#FF3366]" />
-                  <span>Attach photo</span>
-                </label>
-                {mediaUrl && (
+              {/* Text-Only Center Typography vs Media Bottom Caption */}
+              {!mediaUrl ? (
+                <div className="relative z-10 h-[calc(100%-56px)] flex flex-col items-center justify-center px-5 text-center">
+                  {textContent.trim() ? (
+                    <p className="text-lg sm:text-xl font-bold leading-snug text-white tracking-tight break-words whitespace-pre-wrap drop-shadow-sm">
+                      {textContent}
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex flex-col items-center gap-2 px-4 py-4 rounded-xl bg-black/25 hover:bg-black/35 border border-white/15 text-white/90 transition-colors cursor-pointer"
+                    >
+                      <ImageIcon className="w-6 h-6 text-white/80" />
+                      <span className="text-xs font-semibold">Drop photo or video</span>
+                      <span className="text-[10px] text-white/65">or write text on the right</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                textContent.trim() && (
+                  <div className="absolute inset-x-3 bottom-4 z-10 pointer-events-none">
+                    <div className="px-3 py-2 rounded-xl bg-black/55 backdrop-blur-md border border-white/10">
+                      <p className="text-xs sm:text-[13px] font-medium text-white leading-snug break-words whitespace-pre-wrap">
+                        {textContent}
+                      </p>
+                    </div>
+                  </div>
+                )
+              )}
+
+              {/* Upload Progress Overlay */}
+              {isUploading && (
+                <div className="absolute inset-0 z-30 bg-black/65 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-white">
+                  <div className="w-7 h-7 rounded-full border-2 border-white/25 border-t-[#FF3366] animate-spin" />
+                  <span className="text-xs font-semibold">Uploading media...</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Compact Tool Controls */}
+          <div className="w-full flex-1 flex flex-col justify-between gap-4 min-w-0">
+            <div className="space-y-4">
+              {/* Media Picker + Optional URL */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Media
+                  </label>
                   <button
                     type="button"
-                    onClick={() => {
-                      setMediaUrl(null);
-                      setUrlInputValue('');
-                    }}
-                    className="text-[11px] text-rose-500 hover:underline cursor-pointer flex items-center gap-1"
+                    onClick={() => setShowUrlInput((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer"
                   >
-                    <Trash2 className="w-3 h-3" /> Remove photo
+                    <Link className="w-3 h-3" />
+                    {showUrlInput ? 'Hide URL' : 'Paste URL'}
                   </button>
-                )}
-              </div>
+                </div>
 
-              {/* Drag-and-drop / upload zone */}
-              <div
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                className={`border-2 border-dashed rounded-xl w-50 p-3 text-center cursor-pointer transition-colors ${
-                  isDragging
-                    ? 'border-[#FF3366] bg-rose-50 dark:bg-rose-950/20'
-                    : 'border-slate-200 dark:border-[#2d333b] hover:border-slate-300 dark:hover:border-zinc-600 bg-slate-50/50 dark:bg-[#121418]/50'
-                }`}
-              >
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept="image/*,video/*"
+                  onChange={handleFileChange}
                   className="hidden"
-                  onChange={(e) => {
-                    if (e.target.files && e.target.files[0]) {
-                      handleFileUpload(e.target.files[0]);
-                    }
-                  }}
                 />
-                <div className="flex items-center justify-center gap-2 text-xs text-slate-600 dark:text-zinc-400">
-                  <Upload className="w-4 h-4 text-[#FF3366]" />
-                  <span className="font-semibold text-slate-900 dark:text-zinc-200">Click to upload</span>
-                </div>
-              </div>
 
-              {/* Photo presets or URL */}
-              <div className="mt-2.5">
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
-                    Or select a curated preset:
-                  </span>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowUrlInput(!showUrlInput)}
-                    className="text-[11px] text-slate-500 hover:text-[#FF3366] dark:text-zinc-400 flex items-center gap-1 cursor-pointer"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploading}
+                    className="flex-1 flex items-center justify-center gap-2 h-10 px-3.5 rounded-xl bg-[#1a1d24] hover:bg-[#222630] border border-white/10 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    <LinkIcon className="w-3 h-3" />
-                    <span>{showUrlInput ? 'Hide URL' : 'Enter URL'}</span>
+                    <Upload className="w-4 h-4 text-[#FF3366]" />
+                    {mediaUrl ? 'Replace photo or video' : 'Upload photo or video'}
                   </button>
+
+                  {mediaUrl && (
+                    <button
+                      type="button"
+                      onClick={clearMedia}
+                      className="h-10 px-3 rounded-xl bg-[#1a1d24] hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/30 text-xs font-medium text-zinc-300 hover:text-rose-400 transition-colors cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
 
                 {showUrlInput && (
-                  <div className="flex gap-2 mb-2">
+                  <div className="mt-2 flex gap-2">
                     <input
                       type="url"
-                      value={urlInputValue}
-                      onChange={(e) => setUrlInputValue(e.target.value)}
-                      placeholder="Paste image URL..."
-                      className="flex-1 text-xs rounded-xl border border-slate-200 dark:border-[#2d333b] bg-white dark:bg-[#121418] px-3 py-1.5 text-slate-900 dark:text-[#f3f4f6] focus:outline-none focus:ring-1 focus:ring-[#FF3366]"
-                    />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        if (urlInputValue.trim()) {
-                          setMediaUrl(urlInputValue.trim());
+                      value={urlDraft}
+                      onChange={(e) => setUrlDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleApplyUrl();
                         }
                       }}
+                      placeholder="https://example.com/photo.jpg"
+                      className="flex-1 h-9 px-3 rounded-lg bg-[#0b0d11] border border-white/10 focus:border-[#FF3366] text-xs text-white placeholder:text-zinc-500 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyUrl}
+                      className="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition-colors cursor-pointer"
                     >
                       Apply
-                    </Button>
+                    </button>
                   </div>
                 )}
+              </div>
 
-                <div className="grid grid-cols-4 gap-2">
-                  {PHOTO_PRESETS.map((p) => {
-                    const isSelected = mediaUrl === p.url;
+              {/* Caption / Story Text */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label
+                    htmlFor="story-text-input"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400"
+                  >
+                    {mediaUrl ? 'Bottom caption' : 'Story text'}
+                  </label>
+                  <span className="text-[11px] font-medium text-zinc-500">
+                    {textContent.length}/{MAX_STORY_TEXT}
+                  </span>
+                </div>
+                <textarea
+                  id="story-text-input"
+                  value={textContent}
+                  onChange={(e) => setTextContent(e.target.value)}
+                  maxLength={MAX_STORY_TEXT}
+                  rows={3}
+                  placeholder={
+                    mediaUrl
+                      ? 'Add a short caption for the bottom bar...'
+                      : 'Write something for your 24h story...'
+                  }
+                  className="w-full rounded-xl bg-[#1a1d24] border border-white/10 focus:border-[#FF3366] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 resize-none outline-none transition-colors"
+                />
+              </div>
+
+              {/* Canvas Background Swatches */}
+              <div>
+                <div className="flex items-center gap-1.5 mb-2">
+                  <Palette className="w-3.5 h-3.5 text-zinc-400" />
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Backdrop
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {STORY_BACKGROUNDS.map((preset) => {
+                    const active = selectedBg.id === preset.id;
                     return (
                       <button
-                        key={p.label}
+                        key={preset.id}
                         type="button"
-                        onClick={() => setMediaUrl(isSelected ? null : p.url)}
-                        className={`relative h-11 rounded-xl overflow-hidden cursor-pointer transition-all border ${
-                          isSelected
-                            ? 'border-[#FF3366] ring-2 ring-[#FF3366]/40'
-                            : 'border-slate-200 dark:border-[#2d333b] hover:opacity-90'
+                        onClick={() => setSelectedBg(preset)}
+                        title={preset.label}
+                        aria-label={preset.label}
+                        aria-pressed={active}
+                        style={{ background: preset.swatchStyle }}
+                        className={`w-7 h-7 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
+                          active
+                            ? 'ring-2 ring-white ring-offset-2 ring-offset-[#111318] scale-110'
+                            : 'opacity-80 hover:opacity-100 hover:scale-105 border border-white/15'
                         }`}
                       >
-                        <img src={p.url} alt={p.label} className="w-full h-full object-cover" />
-                        <span className="absolute inset-0 bg-black/40 flex items-center justify-center text-[10px] font-bold text-white">
-                          {p.label}
-                        </span>
+                        {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Optional Mood Sticker */}
+              <div>
+                <span className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+                  Sticker tag
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {STORY_MOOD_EMOJIS.map((emoji) => {
+                    const active = selectedEmoji === emoji;
+                    return (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => setSelectedEmoji((prev) => (prev === emoji ? '' : emoji))}
+                        aria-pressed={active}
+                        className={`w-8 h-8 rounded-lg text-base flex items-center justify-center transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#FF3366]/20 border border-[#FF3366] scale-105'
+                            : 'bg-[#1a1d24] border border-white/10 hover:bg-[#222630]'
+                        }`}
+                      >
+                        {emoji}
                       </button>
                     );
                   })}
@@ -355,95 +488,11 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
               </div>
             </div>
 
-            {/* Text Input */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5">
-                Story Thought / Text
-              </label>
-              <textarea
-                value={textContent}
-                onChange={(e) => setTextContent(e.target.value)}
-                placeholder="Share a milestone, update, or insight..."
-                rows={3}
-                maxLength={200}
-                className="w-full text-sm rounded-xl border border-slate-200 dark:border-[#2d333b] bg-slate-50 dark:bg-[#121418] p-3 text-slate-900 dark:text-[#f3f4f6] placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-[#FF3366]/40 focus:border-[#FF3366] transition-all resize-none"
-              />
-              <div className="flex justify-end text-[10px] text-slate-400 dark:text-zinc-500 mt-1">
-                {textContent.length}/200
-              </div>
-            </div>
-
-            {/* Gradient Selector */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-2 flex items-center gap-1.5">
-                <Palette className="w-3.5 h-3.5 text-[#FF3366]" />
-                <span>Background</span>
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                {GRADIENT_PRESETS.map((grad) => {
-                  const isSelected = selectedGradient === grad.class;
-                  return (
-                    <button
-                      key={grad.id}
-                      type="button"
-                      onClick={() => setSelectedGradient(grad.class)}
-                      className={`h-9 rounded-xl bg-gradient-to-r ${grad.class} flex items-center justify-between px-2.5 text-white text-[11px] font-semibold shadow-xs transition-transform cursor-pointer ${
-                        isSelected
-                          ? 'ring-2 ring-offset-2 ring-[#FF3366] dark:ring-offset-[#1a1d23] scale-[1.02]'
-                          : 'opacity-85 hover:opacity-100'
-                      }`}
-                    >
-                      <span className="truncate">{grad.label}</span>
-                      {isSelected && <Check className="w-3.5 h-3.5 stroke-[3] shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Mood Emoji Sticker */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5 flex items-center gap-1.5">
-                <Smile className="w-3.5 h-3.5 text-[#FFAA00]" />
-                <span>Mood Sticker</span>
-              </label>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {MOOD_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => setSelectedEmoji(emoji === selectedEmoji ? '' : emoji)}
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-base cursor-pointer transition-transform ${
-                      selectedEmoji === emoji
-                        ? 'bg-rose-100 dark:bg-rose-950/60 border-2 border-[#FF3366] scale-110'
-                        : 'bg-slate-100 dark:bg-[#121418] hover:bg-slate-200 dark:hover:bg-[#22272e]'
-                    }`}
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-           
+            <p className="text-[11px] text-zinc-500 pt-2 border-t border-white/10">
+              Stories expire automatically after 24 hours. Videos play muted by default with audio toggle.
+            </p>
           </div>
-
-          {/* Action Buttons */}
-          <div className="pt-5 border-t border-slate-100 dark:border-[#262a32] flex items-center justify-end gap-2.5">
-            <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting || isUploading}>
-              Cancel
-            </Button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={isSubmitting || isUploading || (!textContent.trim() && !mediaUrl)}
-              className="inline-flex items-center justify-center font-semibold text-sm px-4 py-2 rounded-xl bg-[#FF3366] hover:bg-[#EE2055] text-white shadow-2xs active:scale-98 disabled:opacity-50 disabled:pointer-events-none cursor-pointer transition-all"
-            >
-              <Sparkles className="w-4 h-4 mr-1.5" />
-              <span>{isUploading ? 'Uploading...' : isSubmitting ? 'Publishing...' : 'Publish Story'}</span>
-            </button>
-          </div>
-        </div>
+        </form>
       </div>
     </div>
   );
