@@ -1,13 +1,13 @@
 import { apiClient } from "@/lib/api/client";
 
-interface ConversationUser {
+export interface ConversationUser {
   id: string;
   name: string;
   username: string | null;
   image?: string | null;
 }
 
-interface ConversationItem {
+export interface ConversationItem {
   id: string;
   otherUser: ConversationUser | null;
   lastMessage: { content: string; createdAt: string; authorName: string } | null;
@@ -15,15 +15,37 @@ interface ConversationItem {
   createdAt: string;
 }
 
-interface MessageItem {
+export interface MessageReplyPreview {
   id: string;
   content: string;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  author: { id: string; name: string; username: string | null };
+}
+
+export interface MessageItem {
+  id: string;
+  conversationId?: string;
+  content: string;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  replyToId?: string | null;
+  replyTo?: MessageReplyPreview | null;
+  expiresAt?: string | null;
   authorId: string;
   author: ConversationUser;
   read: boolean;
   createdAt: string;
   deliveredAt?: string | null;
   readAt?: string | null;
+}
+
+export interface SendMessageOptions {
+  content?: string;
+  mediaUrl?: string | null;
+  mediaType?: "image" | "video" | null;
+  replyToId?: string | null;
+  expiresInSeconds?: number | null;
 }
 
 export const messagesService = {
@@ -56,8 +78,17 @@ export const messagesService = {
     return { items: res.data || [], total: res.pagination?.total ?? 0 };
   },
 
-  async sendMessage(conversationId: string, content: string): Promise<MessageItem> {
-    const res = await apiClient.post<{ data: MessageItem }>(`/api/conversations/${conversationId}/messages`, { content });
+  async sendMessage(conversationId: string, input: string | SendMessageOptions): Promise<MessageItem> {
+    const payload: SendMessageOptions =
+      typeof input === "string" ? { content: input } : input;
+    const res = await apiClient.post<{ data: MessageItem }>(
+      `/api/conversations/${conversationId}/messages`,
+      payload,
+    );
     return res.data;
+  },
+
+  async deleteMessage(conversationId: string, messageId: string): Promise<void> {
+    await apiClient.delete(`/api/conversations/${conversationId}/messages/${messageId}`);
   },
 };

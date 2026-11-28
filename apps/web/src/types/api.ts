@@ -12,6 +12,9 @@ export interface UpdateProfileInput {
   name?: string;
   bio?: string | null;
   image?: string;
+  bannerUrl?: string | null;
+  website?: string | null;
+  location?: string | null;
 }
 
 export interface SignInInput {

@@ -1,26 +1,26 @@
 import { apiClient } from "@/lib/api/client";
 
-interface BackendPost {
-  id: string;
-  _count?: { likes: number };
+interface LikeResponse {
+  data?: {
+    likesCount?: number;
+    isLiked?: boolean;
+  };
 }
 
 export const likesService = {
   async like(postId: string): Promise<{ likesCount: number; isLiked: boolean }> {
-    await apiClient.post(`/api/posts/${postId}/like`);
-    const res = await apiClient.get<{ data: BackendPost }>(`/api/posts/${postId}`);
+    const res = await apiClient.post<LikeResponse>(`/api/posts/${postId}/like`);
     return {
-      likesCount: res.data?._count?.likes ?? 0,
-      isLiked: true,
+      likesCount: res.data?.likesCount ?? 0,
+      isLiked: res.data?.isLiked ?? true,
     };
   },
 
   async unlike(postId: string): Promise<{ likesCount: number; isLiked: boolean }> {
-    await apiClient.delete(`/api/posts/${postId}/like`);
-    const res = await apiClient.get<{ data: BackendPost }>(`/api/posts/${postId}`);
+    const res = await apiClient.delete<LikeResponse>(`/api/posts/${postId}/like`);
     return {
-      likesCount: res.data?._count?.likes ?? 0,
-      isLiked: false,
+      likesCount: res.data?.likesCount ?? 0,
+      isLiked: res.data?.isLiked ?? false,
     };
   },
 

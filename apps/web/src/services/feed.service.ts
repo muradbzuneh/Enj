@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api/client";
+import type { SidebarItemConfig, SidebarStats } from "@/lib/guest-auth";
 import type { Post } from "@/types";
 
 interface BackendPost {
@@ -43,18 +44,27 @@ function extractPosts(res: unknown): Post[] {
 }
 
 function extractPagination(res: unknown, fallbackPage: number, fallbackLimit: number) {
-  if (!res || typeof res !== "object") return { page: fallbackPage, limit: fallbackLimit, hasMore: false };
+  if (!res || typeof res !== "object") {
+    return { page: fallbackPage, limit: fallbackLimit, hasMore: false, guestLimited: false };
+  }
   const record = res as Record<string, unknown>;
   const p = record["pagination"] as Record<string, unknown> | undefined;
   const page = (p?.["page"] as number) ?? fallbackPage;
   const limit = (p?.["limit"] as number) ?? fallbackLimit;
   const total = p?.["total"] as number | undefined;
   const hasNext = (p?.["hasNextPage"] as boolean) ?? (total !== undefined ? page * limit < total : false);
-  return { page, limit, hasMore: hasNext, total };
+  const guestLimited = Boolean(p?.["guestLimited"]);
+  const previewLimit = p?.["previewLimit"] as number | undefined;
+  return { page, limit, hasMore: hasNext, total, guestLimited, previewLimit };
 }
 
 export type FeedFilter = "all" | "following";
 export type FeedMedia = "all" | "only";
+
+type SidebarResponse = { items: SidebarItemConfig[]; stats: SidebarStats };
+const inflightFeed = new Map<string, Promise<{ posts: Post[]; items: Post[]; pagination: ReturnType<typeof extractPagination> }>>();
+let inflightSidebar: { key: string; promise: Promise<SidebarResponse> } | null = null;
+let cachedSidebar: { key: string; data: SidebarResponse; expiresAt: number } | null = null;
 
 export const feedService = {
   /**
@@ -75,15 +85,27 @@ export const feedService = {
       typeof pageOrOpts === "number" ? filter : (pageOrOpts.filter ?? filter);
     const effectiveMedia =
       typeof pageOrOpts === "number" ? "all" : (pageOrOpts.media ?? "all");
-    const res = await apiClient.get("/api/feed", {
-      page,
-      limit: effectiveLimit,
-      filter: effectiveFilter,
-      media: effectiveMedia,
+
+    const key = `feed:${page}:${effectiveLimit}:${effectiveFilter}:${effectiveMedia}`;
+    const existing = inflightFeed.get(key);
+    if (existing) return existing;
+
+    const promise = (async () => {
+      const res = await apiClient.get("/api/feed", {
+        page,
+        limit: effectiveLimit,
+        filter: effectiveFilter,
+        media: effectiveMedia,
+      });
+      const posts = extractPosts(res);
+      const pagination = extractPagination(res, page, effectiveLimit);
+      return { posts, items: posts, pagination };
+    })().finally(() => {
+      inflightFeed.delete(key);
     });
-    const posts = extractPosts(res);
-    const pagination = extractPagination(res, page, effectiveLimit);
-    return { posts, items: posts, pagination };
+
+    inflightFeed.set(key, promise);
+    return promise;
   },
 
   async getTrending(
@@ -108,6 +130,40 @@ export const feedService = {
     const posts = extractPosts(res);
     const pagination = extractPagination(res, page, effectiveLimit);
     return { posts, items: posts, pagination };
+  },
+
+  async getSidebarConfig(viewerKey = "guest"): Promise<SidebarResponse> {
+    if (cachedSidebar && cachedSidebar.key === viewerKey && Date.now() < cachedSidebar.expiresAt) {
+      return cachedSidebar.data;
+    }
+    if (inflightSidebar && inflightSidebar.key === viewerKey) {
+      return inflightSidebar.promise;
+    }
+
+    const promise = (async () => {
+      const res = await apiClient.get<{
+        data?: { items?: SidebarItemConfig[]; stats?: SidebarStats };
+      }>("/api/sidebar");
+      const data: SidebarResponse = {
+        items: res?.data?.items ?? [],
+        stats: res?.data?.stats ?? {
+          totalPosts: 0,
+          totalReels: 0,
+          totalCreators: 0,
+          savedCount: 0,
+          unreadMessages: 0,
+        },
+      };
+      cachedSidebar = { key: viewerKey, data, expiresAt: Date.now() + 15_000 };
+      return data;
+    })().finally(() => {
+      if (inflightSidebar?.key === viewerKey) {
+        inflightSidebar = null;
+      }
+    });
+
+    inflightSidebar = { key: viewerKey, promise };
+    return promise;
   },
 };
 

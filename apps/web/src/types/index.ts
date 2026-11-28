@@ -9,9 +9,58 @@ export interface User {
   name: string;
   username: string | null;
   image?: string | null;
+  bannerUrl?: string | null;
   bio?: string | null;
+  website?: string | null;
+  location?: string | null;
   createdAt: string;
   updatedAt?: string;
+}
+
+export type AudienceSetting = "everyone" | "followers" | "no_one";
+
+export interface UserSettingsData {
+  id: string;
+  userId: string;
+  privateAccount: boolean;
+  whoCanMessage: AudienceSetting;
+  whoCanComment: AudienceSetting;
+  showActivityStatus: boolean;
+  allowMentions: boolean;
+  allowTags: boolean;
+  notifyLikes: boolean;
+  notifyComments: boolean;
+  notifyFollows: boolean;
+  notifyMessages: boolean;
+  notifyMentions: boolean;
+  notifyStories: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  autoplayVideos: boolean;
+  dataSaver: boolean;
+}
+
+export interface BlockedAccountItem {
+  id: string;
+  createdAt: string;
+  user: {
+    id: string;
+    name: string;
+    username: string | null;
+    image?: string | null;
+    bio?: string | null;
+  };
+}
+
+export interface ActiveSessionItem {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  device: string;
+  current: boolean;
 }
 
 export interface Profile {
@@ -21,6 +70,8 @@ export interface Profile {
   bio?: string | null;
   image?: string | null;
   bannerUrl?: string | null;
+  website?: string | null;
+  location?: string | null;
   postCount: number;
   followerCount: number;
   followingCount: number;
@@ -99,6 +150,7 @@ export interface ApiError {
   message: string;
   code?: string;
   errors?: Record<string, string[]>;
+  fieldErrors?: Record<string, string>;
 }
 
 export interface SessionResponse {

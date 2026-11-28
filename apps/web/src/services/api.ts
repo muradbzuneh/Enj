@@ -9,6 +9,7 @@ import { storiesService } from "./stories.service";
 import { notificationsService } from "./notifications.service";
 import { messagesService } from "./messages.service";
 import { bookmarkService } from "./bookmark.service";
+import { settingsService } from "./settings.service";
 
 export const api = {
   auth: authService,
@@ -22,6 +23,7 @@ export const api = {
   notifications: notificationsService,
   messages: messagesService,
   bookmarks: bookmarkService,
+  settings: settingsService,
 
   getMode(): "live" {
     return "live";

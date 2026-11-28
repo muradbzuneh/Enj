@@ -9,6 +9,8 @@ interface BackendProfile {
   bio?: string | null;
   image?: string | null;
   bannerUrl?: string | null;
+  website?: string | null;
+  location?: string | null;
   createdAt?: string;
   lastSeenAt?: string | null;
   _count?: { posts: number; followers: number; following: number };
@@ -24,6 +26,8 @@ function normalizeProfile(data: BackendProfile, extra?: Partial<Profile>): Profi
     bio: data.bio ?? null,
     image: data.image ?? null,
     bannerUrl: data.bannerUrl ?? null,
+    website: data.website ?? null,
+    location: data.location ?? null,
     postCount: data._count?.posts ?? 0,
     followerCount: data._count?.followers ?? 0,
     followingCount: data._count?.following ?? 0,

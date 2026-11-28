@@ -12,6 +12,7 @@ interface BackendPost {
   _count?: { comments: number; likes: number };
   isLiked?: boolean;
   isBookmarked?: boolean;
+  viewCount?: number;
 }
 
 function normalizePost(data: BackendPost): Post {
@@ -39,12 +40,12 @@ function extractPosts(res: unknown): Post[] {
   return [];
 }
 
-function extractPagination(res: unknown) {
-  if (!res || typeof res !== "object") return { page: 1, limit: 20, hasMore: false };
+function extractPagination(res: unknown, fallbackPage = 1, fallbackLimit = 20) {
+  if (!res || typeof res !== "object") return { page: fallbackPage, limit: fallbackLimit, hasMore: false };
   const record = res as Record<string, unknown>;
   const p = record["pagination"] as Record<string, unknown> | undefined;
-  const page = (p?.["page"] as number) ?? 1;
-  const limit = (p?.["limit"] as number) ?? 20;
+  const page = (p?.["page"] as number) ?? fallbackPage;
+  const limit = (p?.["limit"] as number) ?? fallbackLimit;
   const total = p?.["total"] as number | undefined;
   const hasNext = (p?.["hasNextPage"] as boolean) ?? (total !== undefined ? page * limit < total : false);
   return { page, limit, hasMore: hasNext, total };
@@ -111,20 +112,22 @@ export const postsService = {
   },
 
   async like(postId: string): Promise<{ likesCount: number; isLiked: boolean }> {
-    await apiClient.post(`/api/posts/${postId}/like`);
-    const res = await apiClient.get<{ data: BackendPost }>(`/api/posts/${postId}`);
+    const res = await apiClient.post<{ data?: { likesCount?: number; isLiked?: boolean } }>(
+      `/api/posts/${postId}/like`,
+    );
     return {
-      likesCount: res.data?._count?.likes ?? 0,
-      isLiked: true,
+      likesCount: res.data?.likesCount ?? 0,
+      isLiked: res.data?.isLiked ?? true,
     };
   },
 
   async unlike(postId: string): Promise<{ likesCount: number; isLiked: boolean }> {
-    await apiClient.delete(`/api/posts/${postId}/like`);
-    const res = await apiClient.get<{ data: BackendPost }>(`/api/posts/${postId}`);
+    const res = await apiClient.delete<{ data?: { likesCount?: number; isLiked?: boolean } }>(
+      `/api/posts/${postId}/like`,
+    );
     return {
-      likesCount: res.data?._count?.likes ?? 0,
-      isLiked: false,
+      likesCount: res.data?.likesCount ?? 0,
+      isLiked: res.data?.isLiked ?? false,
     };
   },
 };

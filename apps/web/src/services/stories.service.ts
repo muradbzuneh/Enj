@@ -61,8 +61,35 @@ export const storiesService = {
     return res.data;
   },
 
-  async getReactions(storyId: string): Promise<unknown[]> {
-    const res = await apiClient.get<{ data: unknown[] }>(`/api/stories/${storyId}/reactions`);
+  async getReactions(storyId: string): Promise<Array<{
+    id: string;
+    content: string;
+    createdAt: string;
+    author: { id: string; name: string; username: string | null; image?: string | null };
+  }>> {
+    const res = await apiClient.get<{ data: Array<{
+      id: string;
+      content: string;
+      createdAt: string;
+      author: { id: string; name: string; username: string | null; image?: string | null };
+    }> }>(`/api/stories/${storyId}/reactions`);
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  async getViews(storyId: string): Promise<Array<{
+    id: string;
+    name: string;
+    username: string | null;
+    image?: string | null;
+    viewedAt: string;
+  }>> {
+    const res = await apiClient.get<{ data: Array<{
+      id: string;
+      name: string;
+      username: string | null;
+      image?: string | null;
+      viewedAt: string;
+    }> }>(`/api/stories/${storyId}/views`);
     return Array.isArray(res.data) ? res.data : [];
   },
 

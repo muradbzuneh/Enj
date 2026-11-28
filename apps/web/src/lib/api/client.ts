@@ -170,12 +170,12 @@ export const http = {
 };
 
 export const apiClient = {
-  get: <T>(path: string, params?: Record<string, unknown>) =>
+  get: <T>(path: string, params?: Query) =>
     http.get<T>(path, params ? { query: params } : undefined),
   post: <T>(path: string, body?: unknown) => http.post<T>(path, body),
   patch: <T>(path: string, body?: unknown) => http.patch<T>(path, body),
   put: <T>(path: string, body?: unknown) => http.put<T>(path, body),
-  delete: <T>(path: string, params?: Record<string, unknown>) =>
+  delete: <T>(path: string, params?: Query) =>
     http.delete<T>(path, params ? { query: params } : undefined),
 };
 
