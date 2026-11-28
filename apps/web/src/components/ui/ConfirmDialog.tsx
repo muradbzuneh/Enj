@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from '@/components/ui/icons';
 import { Button } from './Button';
 
 export interface ConfirmDialogProps {
@@ -11,6 +11,7 @@ export interface ConfirmDialogProps {
   variant?: 'danger' | 'primary';
   onConfirm: () => void;
   onCancel: () => void;
+  children?: React.ReactNode;
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -22,6 +23,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   variant = 'danger',
   onConfirm,
   onCancel,
+  children,
 }) => {
   if (!isOpen) return null;
 
@@ -41,9 +43,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           <h3 className="text-sm font-bold text-slate-900 dark:text-[#f3f4f6]">{title}</h3>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-zinc-400 mb-5 pl-[52px]">
+        <p className="text-xs text-slate-500 dark:text-zinc-400 mb-4 pl-[52px]">
           {message}
         </p>
+
+        {children && <div className="mb-5 pl-[52px]">{children}</div>}
 
         <div className="flex items-center justify-end gap-2.5 pl-[52px]">
           <Button variant="outline" size="sm" onClick={onCancel}>

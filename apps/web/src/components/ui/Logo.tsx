@@ -33,53 +33,42 @@ export const Logo: React.FC<LogoProps> = ({
   if (variant === 'icon') {
     return (
       <div
-        className={`relative inline-flex items-center justify-center rounded-2xl overflow-hidden shadow-sm shadow-[#FF4D6D]/20 transition-transform duration-200 group-hover:scale-105 ${className}`}
+        className={`relative inline-flex items-center justify-center rounded-xl overflow-hidden shadow-xs transition-transform duration-200 group-hover:scale-105 ${className}`}
         style={{ width: dimensions.iconSize, height: dimensions.iconSize }}
         aria-label="ENJ Logo"
       >
-        {/* Watercolor aura background */}
-        <div className="absolute inset-0 bg-gradient-to-tr from-[#FF3366] via-[#FF5E7E] to-[#FFAA00]" />
-        
-        {/* Subtle radial glow */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.35),transparent_70%)]" />
+        {/* Signature coral-pink to amber brand surface */}
+        <div className="absolute inset-0 bg-gradient-to-tr from-[#FF2A6D] via-[#FF597B] to-[#FF9E44]" />
 
         <svg
           viewBox="0 0 100 100"
-          className="relative w-[75%] h-[75%] drop-shadow-xs"
+          className="relative w-[82%] h-[82%]"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
           <defs>
             <linearGradient id="iconSmileGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#FFD166" />
-              <stop offset="50%" stopColor="#FFAA00" />
-              <stop offset="100%" stopColor="#FFF0F5" />
-            </linearGradient>
-            <linearGradient id="iconLetterGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="100%" stopColor="#FFF5F7" />
+              <stop offset="0%" stopColor="#FFE066" />
+              <stop offset="100%" stopColor="#FFC72C" />
             </linearGradient>
           </defs>
 
-          {/* Stylized 'E' with playful smile */}
+          {/* Exact lowercase 'e' geometry from the main Enj. logo */}
+          <g transform="translate(-8, -4)">
+            <path
+              d="M45 76 C32 76, 24 67, 24 53 C24 37, 34 26, 50 26 C64 26, 73 34, 73 45 C73 48, 71 50, 67 50 L38 50 C38 61, 44 66, 54 66 C60 66, 66 63, 69 59 C71 57, 73 57, 75 59 L79 63 C80 65, 80 67, 78 69 C71 74, 60 76, 45 76 Z M39 42 L61 42 C60 36, 55 33, 49 33 C43 33, 40 37, 39 42 Z"
+              fill="#FFFFFF"
+            />
+          </g>
+
+          {/* Warm golden period '.' matching the main Enj. wordmark */}
+          <circle cx="80" cy="67" r="6" fill="#FFE066" />
+
+          {/* Signature smile swoop underneath */}
           <path
-            d="M26 32 C26 24, 34 20, 50 20 C66 20, 74 25, 74 34 C74 40, 68 44, 58 45 C70 47, 76 52, 76 64 C76 76, 65 82, 48 82 C32 82, 26 76, 26 68"
-            stroke="url(#iconLetterGrad)"
-            strokeWidth="11"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d="M28 50 L56 50"
-            stroke="url(#iconLetterGrad)"
-            strokeWidth="10"
-            strokeLinecap="round"
-          />
-          {/* Joyful smile swoop */}
-          <path
-            d="M34 68 C44 76, 62 76, 70 66"
+            d="M28 80 C44 89, 64 87, 74 78"
             stroke="url(#iconSmileGrad)"
-            strokeWidth="6"
+            strokeWidth="5.5"
             strokeLinecap="round"
           />
         </svg>

@@ -7,7 +7,7 @@ import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
 
 export interface AvatarProps {
   src?: string | null;
-  name: string;
+  name?: string | null;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
 }
@@ -18,6 +18,8 @@ export const Avatar: React.FC<AvatarProps> = ({ src, name, size = 'md', classNam
   useEffect(() => {
     setImageError(false);
   }, [src]);
+
+  const safeName = name || '';
 
   const getInitials = (n: string) => {
     if (!n) return '?';
@@ -44,13 +46,13 @@ export const Avatar: React.FC<AvatarProps> = ({ src, name, size = 'md', classNam
       {!showFallback ? (
         <img
           src={resolvedSrc}
-          alt={name}
+          alt={safeName}
           onError={() => setImageError(true)}
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover"
         />
       ) : (
-        <span className="font-medium tracking-tight">{getInitials(name)}</span>
+        <span className="font-medium tracking-tight">{getInitials(safeName)}</span>
       )}
     </div>
   );

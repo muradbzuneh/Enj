@@ -4,7 +4,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X } from 'lucide-react';
+import { X } from '@/components/ui/icons';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -63,14 +63,14 @@ export const Modal: React.FC<ModalProps> = ({
         >
           <motion.div
             ref={modalRef}
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            initial={{ opacity: 0, scale: 0.97, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.15 }}
-            className={`w-full ${maxWidthClass} bg-white dark:bg-[#1a1d23] rounded-2xl shadow-2xl border border-slate-200/80 dark:border-[#2d333b] overflow-hidden text-slate-900 dark:text-[#e1e1e1]`}
+            className={`relative w-full ${maxWidthClass} max-h-[90vh] flex flex-col bg-white dark:bg-[#181b21] rounded-2xl shadow-2xl border border-slate-200/90 dark:border-[#2a2f3a] overflow-hidden text-slate-900 dark:text-[#e1e1e1]`}
           >
-            {(title || onClose) && (
-              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-[#262a32]">
+            {title || description ? (
+              <div className="flex items-center justify-between px-6 py-4 shrink-0 border-b border-slate-100 dark:border-[#262a32]">
                 <div>
                   {title && (
                     <h3 id="modal-title" className="text-base font-bold text-slate-900 dark:text-[#f3f4f6]">
@@ -88,8 +88,17 @@ export const Modal: React.FC<ModalProps> = ({
                   <X className="w-5 h-5" />
                 </button>
               </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="absolute top-3.5 right-3.5 z-10 p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 rounded-full hover:bg-slate-100 dark:hover:bg-[#22272e] transition-colors cursor-pointer"
+                aria-label="Close dialog"
+              >
+                <X className="w-5 h-5" />
+              </button>
             )}
-            <div className="p-6">{children}</div>
+            <div className="p-6 overflow-y-auto flex-1">{children}</div>
           </motion.div>
         </div>
       )}
