@@ -18,6 +18,7 @@ import { auth } from "./auth.js";
 import { canMessage } from "./privacy.js";
 import { ensureUserSettings, isInQuietHours, notificationPreferenceFor } from "./settings.js";
 import { sanitizeMediaFields } from "./storage.js";
+import { MAX_MESSAGE_LENGTH } from "../schemas/message.schema.js";
 
 /* ------------------------------------------------------------------ */
 /* Event names (shared with the frontend)                              */
@@ -36,6 +37,7 @@ export const SOCKET_EVENTS = {
   MESSAGE_NEW: "message:new",
   MESSAGE_DELIVERED: "message:delivered",
   MESSAGE_READ: "message:read",
+  MESSAGE_DELETED: "message:deleted",
   NOTIFICATION_NEW: "notification:new",
   POST_NEW: "post:new",
   PRESENCE_UPDATE: "presence:update",
@@ -254,6 +256,9 @@ export function attachSocketServer(httpServer: HttpServer) {
 
         if (!conversationId || !content) {
           return ack?.({ ok: false, error: "conversationId and content are required" });
+        }
+        if (content.length > MAX_MESSAGE_LENGTH) {
+          return ack?.({ ok: false, error: `Message cannot exceed ${MAX_MESSAGE_LENGTH} characters` });
         }
 
         const participant = await prisma.conversationParticipant.findFirst({

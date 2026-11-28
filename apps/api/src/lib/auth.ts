@@ -22,6 +22,11 @@ const trustedOrigins = Array.from(
 
 const baseURL = process.env.BETTER_AUTH_URL || "http://localhost:4001";
 const isSecure = baseURL.startsWith("https://");
+const authSecret = process.env.BETTER_AUTH_SECRET?.trim();
+
+if (process.env.NODE_ENV === "production" && !authSecret) {
+  throw new Error("BETTER_AUTH_SECRET must be set in production");
+}
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -48,7 +53,7 @@ export const auth = betterAuth({
 
   trustedOrigins,
   baseURL,
-  secret: process.env.BETTER_AUTH_SECRET || "fallback-secret-change-me",
+  secret: authSecret || "dev-only-insecure-secret",
 
   advanced: {
     useSecureCookies: isSecure,

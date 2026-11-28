@@ -1,4 +1,26 @@
 import { prisma } from "./prisma.js";
+import { apiCache } from "./ttl-cache.js";
+
+const PRIVATE_AUTHORS_CACHE_KEY = "privacy:private_author_ids";
+const PRIVATE_AUTHORS_TTL_MS = 15_000;
+
+export async function getPrivateAuthorIds(): Promise<string[]> {
+  const cached = apiCache.get<string[]>(PRIVATE_AUTHORS_CACHE_KEY);
+  if (cached) return cached;
+
+  const rows = await prisma.userSettings.findMany({
+    where: { privateAccount: true },
+    select: { userId: true },
+  });
+  const ids = rows.map((row) => row.userId);
+  return apiCache.set(PRIVATE_AUTHORS_CACHE_KEY, ids, PRIVATE_AUTHORS_TTL_MS);
+}
+
+export function invalidatePrivacyCache(): void {
+  apiCache.del(PRIVATE_AUTHORS_CACHE_KEY);
+  apiCache.clearPrefix("guest:");
+  apiCache.clearPrefix("sidebar:");
+}
 
 export type Audience = "everyone" | "followers" | "no_one";
 
@@ -32,6 +54,47 @@ export async function isFollowing(followerId: string, followingId: string): Prom
   });
 
   return Boolean(follow);
+}
+
+/**
+ * Returns the set of user ids blocked by `viewerId` or blocking `viewerId`.
+ */
+export async function getBlockedUserIds(viewerId?: string | null): Promise<Set<string>> {
+  const blocked = new Set<string>();
+  if (!viewerId) return blocked;
+
+  const rows = await prisma.block.findMany({
+    where: { OR: [{ blockerId: viewerId }, { blockedId: viewerId }] },
+    select: { blockerId: true, blockedId: true },
+  });
+
+  for (const row of rows) {
+    blocked.add(row.blockerId === viewerId ? row.blockedId : row.blockerId);
+  }
+
+  return blocked;
+}
+
+/**
+ * True when `viewerId` is allowed to view content authored by `ownerId`
+ * (respects symmetric blocks and private-account follower visibility).
+ */
+export async function canViewUserContent(
+  viewerId: string | null | undefined,
+  ownerId: string,
+): Promise<boolean> {
+  if (viewerId && viewerId === ownerId) return true;
+  if (viewerId && (await isBlockedBetween(viewerId, ownerId))) return false;
+
+  const settings = await prisma.userSettings.findUnique({
+    where: { userId: ownerId },
+    select: { privateAccount: true },
+  });
+
+  if (!settings?.privateAccount) return true;
+  if (!viewerId) return false;
+
+  return isFollowing(viewerId, ownerId);
 }
 
 /**
@@ -91,47 +154,41 @@ export async function canComment(userId: string, authorId: string): Promise<bool
  * followers. Blocked accounts are hidden in both directions.
  */
 export async function visiblePostWhere(viewerId?: string | null) {
-  const visibleAuthorIds = new Set<string>();
-  if (viewerId) visibleAuthorIds.add(viewerId);
+  const [privateAuthorIds, viewerData] = await Promise.all([
+    getPrivateAuthorIds(),
+    viewerId
+      ? Promise.all([
+          prisma.follow.findMany({
+            where: { followerId: viewerId },
+            select: { followingId: true },
+          }),
+          prisma.block.findMany({
+            where: { OR: [{ blockerId: viewerId }, { blockedId: viewerId }] },
+            select: { blockerId: true, blockedId: true },
+          }),
+        ])
+      : Promise.resolve(null),
+  ]);
 
-  const hiddenAuthorIds = new Set<string>();
+  const hidden = new Set<string>(privateAuthorIds);
 
-  if (viewerId) {
-    const [following, blocks] = await Promise.all([
-      prisma.follow.findMany({
-        where: { followerId: viewerId },
-        select: { followingId: true },
-      }),
-      prisma.block.findMany({
-        where: { OR: [{ blockerId: viewerId }, { blockedId: viewerId }] },
-        select: { blockerId: true, blockedId: true },
-      }),
-    ]);
-
-    following.forEach((f) => visibleAuthorIds.add(f.followingId));
-    blocks.forEach((b) => {
-      hiddenAuthorIds.add(b.blockerId === viewerId ? b.blockedId : b.blockerId);
-    });
-  } else {
-    // Anonymous visitors only see public (non-private) authors.
+  if (viewerId && viewerData) {
+    const [following, blocks] = viewerData;
+    hidden.delete(viewerId);
+    for (const f of following) {
+      hidden.delete(f.followingId);
+    }
+    for (const b of blocks) {
+      hidden.add(b.blockerId === viewerId ? b.blockedId : b.blockerId);
+    }
   }
 
-  const or: Record<string, unknown>[] = [
-    { author: { settings: { is: null } } },
-    { author: { settings: { is: { privateAccount: false } } } },
-  ];
-
-  if (visibleAuthorIds.size > 0) {
-    or.push({ authorId: { in: Array.from(visibleAuthorIds) } });
+  if (hidden.size === 0) {
+    return {};
   }
 
   return {
-    AND: [
-      { OR: or },
-      ...(hiddenAuthorIds.size > 0
-        ? [{ authorId: { notIn: Array.from(hiddenAuthorIds) } }]
-        : []),
-    ],
+    authorId: { notIn: Array.from(hidden) },
   };
 }
 
@@ -140,38 +197,27 @@ export async function visiblePostWhere(viewerId?: string | null) {
  * fetch rows by id and filter them in JavaScript (trending, search, explore).
  */
 export async function getHiddenAuthorIds(viewerId?: string | null): Promise<Set<string>> {
-  const hidden = new Set<string>();
+  const hidden = new Set<string>(await getPrivateAuthorIds());
+  if (!viewerId) return hidden;
 
-  const [privateAccounts, blocks] = await Promise.all([
-    prisma.userSettings.findMany({
-      where: { privateAccount: true },
-      select: { userId: true },
-    }),
-    viewerId
-      ? prisma.block.findMany({
-          where: { OR: [{ blockerId: viewerId }, { blockedId: viewerId }] },
-          select: { blockerId: true, blockedId: true },
-        })
-      : Promise.resolve([] as { blockerId: string; blockedId: string }[]),
-  ]);
-
-  const visible = new Set<string>();
-  if (viewerId) {
-    visible.add(viewerId);
-    const following = await prisma.follow.findMany({
+  const [following, blocks] = await Promise.all([
+    prisma.follow.findMany({
       where: { followerId: viewerId },
       select: { followingId: true },
-    });
-    following.forEach((f) => visible.add(f.followingId));
+    }),
+    prisma.block.findMany({
+      where: { OR: [{ blockerId: viewerId }, { blockedId: viewerId }] },
+      select: { blockerId: true, blockedId: true },
+    }),
+  ]);
+
+  hidden.delete(viewerId);
+  for (const f of following) {
+    hidden.delete(f.followingId);
   }
-
-  privateAccounts.forEach((row) => {
-    if (!visible.has(row.userId)) hidden.add(row.userId);
-  });
-
-  blocks.forEach((b) => {
+  for (const b of blocks) {
     hidden.add(b.blockerId === viewerId ? b.blockedId : b.blockerId);
-  });
+  }
 
   return hidden;
 }

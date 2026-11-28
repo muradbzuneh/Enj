@@ -20,7 +20,14 @@ import { settingsRouter } from "./routes/settings.routes.js";
 import path from "path";
 import fs from "fs";
 import { sanitizeMediaFields } from "./lib/storage.js";
+import { createRateLimiter } from "./middleware/rate-limit.js";
 export const app = express();
+
+const mutationRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 120,
+  keyPrefix: "api-write",
+});
 
 /**
  * Uploads live in <api-root>/uploads. The folder is git-ignored, so on Heroku
@@ -45,6 +52,13 @@ app.use((_req, res, next) => {
   const originalJson = res.json.bind(res);
   res.json = (body?: unknown) => originalJson(sanitizeMediaFields(body));
   next();
+});
+
+app.use("/api", (req, res, next) => {
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") {
+    return next();
+  }
+  return mutationRateLimiter(req, res, next);
 });
 
 app.use("/uploads", express.static(UPLOAD_DIR));

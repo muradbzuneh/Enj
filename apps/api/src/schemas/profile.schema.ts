@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { safeMediaUrlSchema } from "./media.schema.js";
 
 export const usernameSchema = z
   .string()
@@ -24,8 +25,8 @@ export const updateProfileSchema = z.object({
     .max(200, "Bio must contain at most 200 characters")
     .optional()
     .nullable(),
-  image: z.string().optional().nullable(),
-  bannerUrl: z.string().optional().nullable(),
+  image: safeMediaUrlSchema.optional().nullable().or(z.literal("")),
+  bannerUrl: safeMediaUrlSchema.optional().nullable().or(z.literal("")),
   website: z
     .string()
     .trim()

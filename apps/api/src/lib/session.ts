@@ -3,6 +3,11 @@ import type { Request } from "express";
 import { auth } from "./auth.js";
 
 export async function getSession(request: Request) {
+  const cookie = request.headers.cookie;
+  const authHeader = request.headers.authorization;
+  if (!authHeader && (!cookie || !cookie.includes("better-auth."))) {
+    return null;
+  }
   return auth.api.getSession({ headers: toHeaders(request) });
 }
 
