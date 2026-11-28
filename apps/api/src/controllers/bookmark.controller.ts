@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { canViewUserContent, visiblePostWhere } from "../lib/privacy.js";
 
 export async function toggleBookmark(req: Request, res: Response) {
   try {
@@ -7,8 +8,8 @@ export async function toggleBookmark(req: Request, res: Response) {
     const postId = req.params.postId as string;
     const userId = user.id as string;
 
-    const post = await prisma.post.findUnique({ where: { id: postId }, select: { id: true } });
-    if (!post) {
+    const post = await prisma.post.findUnique({ where: { id: postId }, select: { id: true, authorId: true } });
+    if (!post || !(await canViewUserContent(userId, post.authorId))) {
       return res.status(404).json({ status: "error", message: "Post not found" });
     }
 
@@ -32,14 +33,20 @@ export async function toggleBookmark(req: Request, res: Response) {
 export async function checkBookmarks(req: Request, res: Response) {
   try {
     const user = res.locals.session.user;
-    const postIds = Array.isArray(req.query.postIds) ? req.query.postIds as string[] : [];
+    const rawPostIds = req.query.postIds;
+    const postIds = Array.isArray(rawPostIds)
+      ? (rawPostIds as string[]).flatMap((id) => String(id).split(","))
+      : typeof rawPostIds === "string"
+        ? rawPostIds.split(",")
+        : [];
+    const cleanedIds = postIds.map((id) => id.trim()).filter(Boolean);
 
-    if (postIds.length === 0) {
+    if (cleanedIds.length === 0) {
       return res.json({ status: "success", data: {} });
     }
 
     const bookmarks = await prisma.bookmark.findMany({
-      where: { userId: user.id, postId: { in: postIds } },
+      where: { userId: user.id, postId: { in: cleanedIds } },
       select: { postId: true },
     });
 
@@ -60,9 +67,14 @@ export async function getBookmarkedPosts(req: Request, res: Response) {
     const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 20, 1), 50);
     const skip = (page - 1) * limit;
 
+    const bookmarkWhere = {
+      userId: user.id,
+      post: await visiblePostWhere(user.id),
+    };
+
     const [bookmarks, total] = await Promise.all([
       prisma.bookmark.findMany({
-        where: { userId: user.id },
+        where: bookmarkWhere,
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
@@ -76,7 +88,7 @@ export async function getBookmarkedPosts(req: Request, res: Response) {
           },
         },
       }),
-      prisma.bookmark.count({ where: { userId: user.id } }),
+      prisma.bookmark.count({ where: bookmarkWhere }),
     ]);
 
     const data = bookmarks.map((b) => ({

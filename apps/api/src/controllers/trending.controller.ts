@@ -1,6 +1,9 @@
 import type { Request, Response } from "express";
+import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import { attachFollowState } from "../lib/follow-state.js";
+import { getHiddenAuthorIds } from "../lib/privacy.js";
+import { apiCache } from "../lib/ttl-cache.js";
 import { feedQuerySchema } from "../schemas/post.schema.js";
 
 /**
@@ -31,7 +34,20 @@ export async function getTrendingPosts(req: Request, res: Response) {
     }
 
     const { page, limit } = parsed.data;
+    const cacheKey = !currentUser && page === 1 ? `guest:trending:${limit}` : null;
+    if (cacheKey) {
+      const cached = apiCache.get<Record<string, unknown>>(cacheKey);
+      if (cached) {
+        return res.json(cached);
+      }
+    }
+
     const offset = (page - 1) * limit;
+    const hiddenAuthorIds = Array.from(await getHiddenAuthorIds(currentUser?.id));
+    const visibilityFilter =
+      hiddenAuthorIds.length > 0
+        ? Prisma.sql`WHERE p."authorId" NOT IN (${Prisma.join(hiddenAuthorIds)})`
+        : Prisma.empty;
 
     // Use $queryRaw tagged template for automatic parameterization (no SQL injection)
     const [posts, countResult] = await Promise.all([
@@ -58,6 +74,7 @@ export async function getTrendingPosts(req: Request, res: Response) {
           FROM "comment"
           GROUP BY "postId"
         ) cc ON cc."postId" = p.id
+        ${visibilityFilter}
         ORDER BY score DESC
         LIMIT ${limit} OFFSET ${offset}
       ` as Promise<
@@ -70,7 +87,7 @@ export async function getTrendingPosts(req: Request, res: Response) {
           score: number;
         }>
       >,
-      prisma.$queryRaw`SELECT COUNT(*)::int AS total FROM "post"` as Promise<
+      prisma.$queryRaw`SELECT COUNT(*)::int AS total FROM "post" p ${visibilityFilter}` as Promise<
         Array<{ total: number }>
       >,
     ]);
@@ -136,7 +153,7 @@ export async function getTrendingPosts(req: Request, res: Response) {
       (a, b) => (postOrder.get(a.id) ?? 0) - (postOrder.get(b.id) ?? 0),
     );
 
-    return res.json({
+    const payload = {
       status: "success",
       data: orderedPosts,
       pagination: {
@@ -147,7 +164,13 @@ export async function getTrendingPosts(req: Request, res: Response) {
         hasNextPage: page < totalPages,
         hasPreviousPage: page > 1,
       },
-    });
+    };
+
+    if (cacheKey) {
+      apiCache.set(cacheKey, payload, 20_000);
+    }
+
+    return res.json(payload);
   } catch (error) {
     console.error("GET TRENDING POSTS ERROR:", error);
     return res.status(500).json({

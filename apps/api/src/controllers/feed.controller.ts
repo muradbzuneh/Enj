@@ -3,7 +3,10 @@ import { prisma } from "../lib/prisma.js";
 import { attachFollowState } from "../lib/follow-state.js";
 import { visiblePostWhere } from "../lib/privacy.js";
 import { resolveAvailableMediaUrl } from "../lib/storage.js";
+import { apiCache } from "../lib/ttl-cache.js";
 import { feedQuerySchema } from "../schemas/post.schema.js";
+
+export const GUEST_REELS_PREVIEW_LIMIT = 5;
 
 export async function getPersonalizedFeed(
   req: Request,
@@ -22,7 +25,24 @@ export async function getPersonalizedFeed(
     }
 
     const { page, limit, filter, media } = parsed.data;
-    const skip = (page - 1) * limit;
+    const isGuestReelsPreview = !currentUser && media === "only";
+    const effectivePage = isGuestReelsPreview ? 1 : page;
+    const effectiveLimit = isGuestReelsPreview
+      ? Math.min(limit, GUEST_REELS_PREVIEW_LIMIT)
+      : limit;
+
+    const guestCacheKey =
+      !currentUser && filter === "all" && effectivePage === 1
+        ? `guest:feed:${media}:${effectiveLimit}`
+        : null;
+    if (guestCacheKey) {
+      const cached = apiCache.get<Record<string, unknown>>(guestCacheKey);
+      if (cached) {
+        return res.json(cached);
+      }
+    }
+
+    const skip = (effectivePage - 1) * effectiveLimit;
 
     /**
      * "For You" (filter=all) always returns every post on the platform so a
@@ -75,7 +95,7 @@ export async function getPersonalizedFeed(
           createdAt: "desc",
         },
         skip,
-        take: limit,
+        take: effectiveLimit,
         include: {
           author: {
             select: {
@@ -121,20 +141,28 @@ export async function getPersonalizedFeed(
       currentUser?.id,
     );
 
-    const totalPages = Math.ceil(total / limit);
+    const totalPages = Math.ceil(total / effectiveLimit);
 
-    return res.json({
+    const payload = {
       status: "success",
       data,
       pagination: {
-        page,
-        limit,
+        page: effectivePage,
+        limit: effectiveLimit,
         total,
         totalPages,
-        hasNextPage: page < totalPages,
-        hasPreviousPage: page > 1,
+        hasNextPage: isGuestReelsPreview ? false : effectivePage < totalPages,
+        hasPreviousPage: isGuestReelsPreview ? false : effectivePage > 1,
+        guestLimited: isGuestReelsPreview,
+        previewLimit: isGuestReelsPreview ? GUEST_REELS_PREVIEW_LIMIT : undefined,
       },
-    });
+    };
+
+    if (guestCacheKey) {
+      apiCache.set(guestCacheKey, payload, 15_000);
+    }
+
+    return res.json(payload);
   } catch (error) {
     console.error("GET PERSONALIZED FEED ERROR:", error);
 

@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:release": "node scripts/release.mjs",
     "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test": "npm run build && node --test tests/*.test.mjs"
   },
   "keywords": [],
   "author": "",

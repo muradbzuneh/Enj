@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { canViewUserContent, getBlockedUserIds } from "../lib/privacy.js";
 
 export async function createReaction(req: Request, res: Response) {
   try {
@@ -10,13 +11,16 @@ export async function createReaction(req: Request, res: Response) {
     if (!content || typeof content !== "string" || !content.trim()) {
       return res.status(400).json({ status: "error", message: "Content is required" });
     }
+    if (content.trim().length > 1000) {
+      return res.status(400).json({ status: "error", message: "Reaction cannot exceed 1000 characters" });
+    }
 
     const story = await prisma.story.findUnique({
       where: { id: storyId },
       select: { id: true, authorId: true },
     });
 
-    if (!story) {
+    if (!story || !(await canViewUserContent(currentUser.id, story.authorId))) {
       return res.status(404).json({ status: "error", message: "Story not found" });
     }
 
@@ -42,6 +46,7 @@ export async function createReaction(req: Request, res: Response) {
 
 export async function getReactions(req: Request, res: Response) {
   try {
+    const currentUser = res.locals.session?.user;
     const storyId = req.params.storyId as string;
     const page = Math.max(parseInt(req.query.page as string) || 1, 1);
     const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 20, 1), 50);
@@ -49,16 +54,22 @@ export async function getReactions(req: Request, res: Response) {
 
     const story = await prisma.story.findUnique({
       where: { id: storyId },
-      select: { id: true },
+      select: { id: true, authorId: true },
     });
 
-    if (!story) {
+    if (!story || !(await canViewUserContent(currentUser?.id, story.authorId))) {
       return res.status(404).json({ status: "error", message: "Story not found" });
     }
 
+    const blockedIds = Array.from(await getBlockedUserIds(currentUser?.id));
+    const reactionWhere = {
+      storyId,
+      ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),
+    };
+
     const [reactions, total] = await Promise.all([
       prisma.storyReaction.findMany({
-        where: { storyId },
+        where: reactionWhere,
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
@@ -68,7 +79,7 @@ export async function getReactions(req: Request, res: Response) {
           },
         },
       }),
-      prisma.storyReaction.count({ where: { storyId } }),
+      prisma.storyReaction.count({ where: reactionWhere }),
     ]);
 
     return res.json({

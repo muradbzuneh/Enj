@@ -3,7 +3,10 @@ import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { attachFollowState } from "../lib/follow-state.js";
 import { releaseMediaByUrl } from "../lib/media-assets.js";
-import { visiblePostWhere } from "../lib/privacy.js";
+import { canViewUserContent, getBlockedUserIds, visiblePostWhere } from "../lib/privacy.js";
+import { apiCache } from "../lib/ttl-cache.js";
+import { getClientIp } from "../middleware/rate-limit.js";
+import { notifyMentionedUsers } from "../lib/mentions.js";
 import { emitNewPostToFollowers } from "../lib/socket.js";
 import { extractAndSaveHashtags, removeHashtags } from "../lib/hashtags.js";
 import {
@@ -47,6 +50,13 @@ export async function createPost(req: Request, res: Response) {
 
     if (content) {
       await extractAndSaveHashtags(post.id, content);
+      await notifyMentionedUsers({
+        text: content,
+        actorId: user.id,
+        actorName: user.name || user.username || "Someone",
+        postId: post.id,
+        contextLabel: "post",
+      });
     }
 
     // Live feed update: the followers of the author get a "new post" event
@@ -64,6 +74,9 @@ export async function createPost(req: Request, res: Response) {
         image: post.author.image,
       },
     });
+
+    apiCache.clearPrefix("guest:");
+    apiCache.clearPrefix("sidebar:");
 
     return res.status(201).json({
       status: "success",
@@ -254,19 +267,31 @@ export async function getPostById(req: Request, res: Response) {
       },
     });
 
-    if (!post) {
+    if (!post || !(await canViewUserContent(currentUser?.id, post.authorId))) {
       return res.status(404).json({
         status: "error",
         message: "Post not found",
       });
     }
 
+    const blockedIds = await getBlockedUserIds(currentUser?.id);
+    const visibleComments = blockedIds.size
+      ? post.comments.filter((c) => !blockedIds.has(c.authorId))
+      : post.comments;
+
     const isLiked = currentUser ? (post as any).likes?.length > 0 : false;
     const isBookmarked = currentUser ? (post as any).bookmarks?.length > 0 : false;
 
     return res.json({
       status: "success",
-      data: { ...post, likes: undefined, bookmarks: undefined, isLiked, isBookmarked },
+      data: {
+        ...post,
+        comments: visibleComments,
+        likes: undefined,
+        bookmarks: undefined,
+        isLiked,
+        isBookmarked,
+      },
     });
   } catch (error) {
     console.error("GET POST ERROR:", error);
@@ -430,12 +455,22 @@ export async function deletePost(req: Request, res: Response) {
   }
 }
 
+const VIEW_DEDUPE_TTL_MS = 60_000;
+const recentPostViews = new Map<string, number>();
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, expiresAt] of recentPostViews) {
+    if (expiresAt <= now) recentPostViews.delete(key);
+  }
+}, 60_000).unref?.();
+
 /**
  * Registers a view on a post.
  *
  * The client calls this once when the post becomes visible, so the counter
- * reflects real views instead of list requests. Viewing your own post does
- * not count.
+ * reflects real views instead of list requests. Viewing your own post or
+ * repeating view requests within 60 seconds does not increment the count.
  */
 export async function registerPostView(req: Request, res: Response) {
   try {
@@ -447,7 +482,7 @@ export async function registerPostView(req: Request, res: Response) {
       select: { id: true, authorId: true, viewCount: true },
     });
 
-    if (!post) {
+    if (!post || !(await canViewUserContent(currentUser?.id, post.authorId))) {
       return res.status(404).json({ status: "error", message: "Post not found" });
     }
 
@@ -457,6 +492,17 @@ export async function registerPostView(req: Request, res: Response) {
         data: { viewCount: post.viewCount },
       });
     }
+
+    const viewerKey = `${currentUser?.id || getClientIp(req)}:${postId}`;
+    const now = Date.now();
+    const existingExpiry = recentPostViews.get(viewerKey);
+    if (existingExpiry && existingExpiry > now) {
+      return res.json({
+        status: "success",
+        data: { viewCount: post.viewCount },
+      });
+    }
+    recentPostViews.set(viewerKey, now + VIEW_DEDUPE_TTL_MS);
 
     const updated = await prisma.post.update({
       where: { id: postId },

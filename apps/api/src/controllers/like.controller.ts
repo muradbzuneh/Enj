@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 
 import { prisma } from "../lib/prisma.js";
+import { canViewUserContent, getBlockedUserIds } from "../lib/privacy.js";
 import { createAndEmitNotification } from "../lib/socket.js";
 export async function likePost(req: Request, res: Response) {
   try {
@@ -24,7 +25,7 @@ export async function likePost(req: Request, res: Response) {
       },
     });
 
-    if (!post) {
+    if (!post || !(await canViewUserContent(user.id, post.authorId))) {
       return res.status(404).json({
         status: "error",
         message: "Post not found",
@@ -54,6 +55,8 @@ export async function likePost(req: Request, res: Response) {
       },
     });
 
+    const likesCount = await prisma.like.count({ where: { postId } });
+
     if (user.id !== post.authorId) {
       const actorName = user.name || user.username || "Someone";
       await createAndEmitNotification({
@@ -67,7 +70,7 @@ export async function likePost(req: Request, res: Response) {
 
     return res.status(201).json({
       status: "success",
-      data: like,
+      data: { ...like, likesCount, isLiked: true },
     });
   } catch (error) {
     console.error("LIKE POST ERROR:", error);
@@ -113,7 +116,12 @@ export async function unlikePost(req: Request, res: Response) {
       },
     });
 
-    return res.status(204).send();
+    const likesCount = await prisma.like.count({ where: { postId } });
+
+    return res.json({
+      status: "success",
+      data: { likesCount, isLiked: false },
+    });
   } catch (error) {
     console.error("UNLIKE POST ERROR:", error);
 
@@ -126,6 +134,7 @@ export async function unlikePost(req: Request, res: Response) {
 
 export async function getPostLikes(req: Request, res: Response) {
   try {
+    const currentUser = res.locals.session?.user;
     const postId = req.params.postId as string;
 
     if (!postId) {
@@ -141,19 +150,23 @@ export async function getPostLikes(req: Request, res: Response) {
       },
       select: {
         id: true,
+        authorId: true,
       },
     });
 
-    if (!post) {
+    if (!post || !(await canViewUserContent(currentUser?.id, post.authorId))) {
       return res.status(404).json({
         status: "error",
         message: "Post not found",
       });
     }
 
+    const blockedIds = Array.from(await getBlockedUserIds(currentUser?.id));
+
     const likes = await prisma.like.findMany({
       where: {
         postId,
+        ...(blockedIds.length > 0 ? { userId: { notIn: blockedIds } } : {}),
       },
 
       orderBy: {

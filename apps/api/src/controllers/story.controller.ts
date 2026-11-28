@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { releaseMediaByUrl } from "../lib/media-assets.js";
+import { canViewUserContent, getBlockedUserIds, getHiddenAuthorIds } from "../lib/privacy.js";
 
 const STORY_TTL_HOURS = 24;
 
@@ -38,10 +39,12 @@ export async function getStories(req: Request, res: Response) {
     const currentUser = res.locals.session?.user;
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() - STORY_TTL_HOURS);
+    const hiddenAuthorIds = Array.from(await getHiddenAuthorIds(currentUser?.id));
 
     const stories = await prisma.story.findMany({
       where: {
         createdAt: { gte: expiresAt },
+        ...(hiddenAuthorIds.length > 0 ? { authorId: { notIn: hiddenAuthorIds } } : {}),
       },
       orderBy: { createdAt: "desc" },
       include: {
@@ -150,10 +153,10 @@ export async function markStoryViewed(req: Request, res: Response) {
 
     const story = await prisma.story.findUnique({
       where: { id: storyId },
-      select: { id: true },
+      select: { id: true, authorId: true },
     });
 
-    if (!story) {
+    if (!story || !(await canViewUserContent(currentUser.id, story.authorId))) {
       return res.status(404).json({
         status: "error",
         message: "Story not found",
@@ -175,6 +178,52 @@ export async function markStoryViewed(req: Request, res: Response) {
       status: "error",
       message: "Unable to mark story as viewed",
     });
+  }
+}
+
+export async function getStoryViewers(req: Request, res: Response) {
+  try {
+    const currentUser = res.locals.session.user;
+    const storyId = req.params.storyId as string;
+
+    const story = await prisma.story.findUnique({
+      where: { id: storyId },
+      select: { id: true, authorId: true },
+    });
+
+    if (!story) {
+      return res.status(404).json({ status: "error", message: "Story not found" });
+    }
+
+    if (story.authorId !== currentUser.id) {
+      return res.status(403).json({ status: "error", message: "Only the story author can see viewers" });
+    }
+
+    const blockedIds = Array.from(await getBlockedUserIds(currentUser.id));
+
+    const views = await prisma.storyView.findMany({
+      where: {
+        storyId,
+        userId: { notIn: [currentUser.id, ...blockedIds] },
+      },
+      orderBy: { createdAt: "desc" },
+      include: {
+        user: {
+          select: { id: true, name: true, username: true, image: true },
+        },
+      },
+    });
+
+    return res.json({
+      status: "success",
+      data: views.map((v) => ({
+        ...v.user,
+        viewedAt: v.createdAt.toISOString(),
+      })),
+    });
+  } catch (error) {
+    console.error("GET STORY VIEWERS ERROR:", error);
+    return res.status(500).json({ status: "error", message: "Unable to fetch story viewers" });
   }
 }
 

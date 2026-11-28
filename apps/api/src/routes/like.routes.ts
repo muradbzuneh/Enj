@@ -6,12 +6,14 @@ import {
   unlikePost,
 } from "../controllers/like.controller.js";
 
+import { optionalAuth } from "../middleware/optional-auth.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 export const likeRouter = Router();
 
 likeRouter.get(
   "/posts/:postId/likes",
+  optionalAuth,
   getPostLikes,
 );
 

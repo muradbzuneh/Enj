@@ -6,6 +6,7 @@ import {
   getComments,
 } from "../controllers/comment.controller.js";
 
+import { optionalAuth } from "../middleware/optional-auth.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { validateBody } from "../middleware/validate.js";
 
@@ -15,6 +16,7 @@ export const commentRouter = Router();
 
 commentRouter.get(
   "/posts/:postId/comments",
+  optionalAuth,
   getComments,
 );
 

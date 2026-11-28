@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { releaseMediaByUrl } from "../lib/media-assets.js";
+import { getBlockedUserIds, isBlockedBetween } from "../lib/privacy.js";
 
 export async function getProfile(req: Request, res: Response) {
   try {
@@ -41,6 +42,13 @@ export async function getProfile(req: Request, res: Response) {
     }
 
     const currentUser = res.locals.session?.user;
+    if (currentUser && (await isBlockedBetween(currentUser.id, user.id))) {
+      return res.status(404).json({
+        status: "error",
+        message: "User not found",
+      });
+    }
+
     let isFollowing = false;
     let isOwnProfile = false;
 
@@ -79,8 +87,8 @@ export async function updateProfile(req: Request, res: Response) {
 
     if (name !== undefined) updateData.name = name;
     if (bio !== undefined) updateData.bio = bio || null;
-    if (image !== undefined) updateData.image = image;
-    if (bannerUrl !== undefined) updateData.bannerUrl = bannerUrl;
+    if (image !== undefined) updateData.image = image || null;
+    if (bannerUrl !== undefined) updateData.bannerUrl = bannerUrl || null;
     if (website !== undefined) updateData.website = website || null;
     if (location !== undefined) updateData.location = location || null;
 
@@ -222,8 +230,18 @@ export async function getFollowers(req: Request, res: Response) {
       });
     }
 
+    const currentUser = res.locals.session?.user;
+    if (currentUser && (await isBlockedBetween(currentUser.id, userId))) {
+      return res.status(404).json({ status: "error", message: "User not found" });
+    }
+
+    const blockedIds = await getBlockedUserIds(currentUser?.id);
+
     const followers = await prisma.follow.findMany({
-      where: { followingId: userId },
+      where: {
+        followingId: userId,
+        ...(blockedIds.size > 0 ? { followerId: { notIn: Array.from(blockedIds) } } : {}),
+      },
       orderBy: { createdAt: "desc" },
       include: {
         follower: {
@@ -237,7 +255,6 @@ export async function getFollowers(req: Request, res: Response) {
       },
     });
 
-    const currentUser = res.locals.session?.user;
     let followingIds = new Set<string>();
 
     if (currentUser) {
@@ -275,8 +292,18 @@ export async function getFollowing(req: Request, res: Response) {
       });
     }
 
+    const currentUser = res.locals.session?.user;
+    if (currentUser && (await isBlockedBetween(currentUser.id, userId))) {
+      return res.status(404).json({ status: "error", message: "User not found" });
+    }
+
+    const blockedIds = await getBlockedUserIds(currentUser?.id);
+
     const following = await prisma.follow.findMany({
-      where: { followerId: userId },
+      where: {
+        followerId: userId,
+        ...(blockedIds.size > 0 ? { followingId: { notIn: Array.from(blockedIds) } } : {}),
+      },
       orderBy: { createdAt: "desc" },
       include: {
         following: {
@@ -290,7 +317,6 @@ export async function getFollowing(req: Request, res: Response) {
       },
     });
 
-    const currentUser = res.locals.session?.user;
     let myFollowingIds = new Set<string>();
 
     if (currentUser) {
@@ -333,7 +359,13 @@ export async function getSuggestions(req: Request, res: Response) {
         ).map((f) => f.followingId)
       : [];
 
-    const excludeIds = currentUser ? [currentUser.id, ...followingIds] : [];
+    const blockedIds = Array.from(await getBlockedUserIds(currentUser?.id));
+    const excludeIds = Array.from(
+      new Set([
+        ...(currentUser ? [currentUser.id, ...followingIds] : []),
+        ...blockedIds,
+      ]),
+    );
 
     // Most followed creators first - that is what makes a suggestion useful.
     const users = await prisma.user.findMany({

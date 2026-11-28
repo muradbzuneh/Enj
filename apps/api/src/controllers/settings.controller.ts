@@ -5,6 +5,7 @@ import { prisma } from "../lib/prisma.js";
 import { deleteStoredObject } from "../lib/storage.js";
 import { toHeaders } from "../lib/session.js";
 import { ensureUserSettings } from "../lib/settings.js";
+import { invalidatePrivacyCache } from "../lib/privacy.js";
 
 /**
  * Full settings payload for the signed-in user. Includes the fields the
@@ -54,6 +55,8 @@ export async function updateSettings(req: Request, res: Response) {
       update: req.body,
       create: { userId: user.id, ...req.body },
     });
+
+    invalidatePrivacyCache();
 
     return res.json({ status: "success", data: settings });
   } catch (error) {

@@ -4,8 +4,15 @@ import { app } from "./app.js";
 import { auth } from "./lib/auth.js";
 import { attachSocketServer } from "./lib/socket.js";
 import { toNodeHandler } from "better-auth/node";
+import { createRateLimiter } from "./middleware/rate-limit.js";
 
 const authHandler = toNodeHandler(auth);
+const authWriteLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  keyPrefix: "auth",
+  message: "Too many authentication attempts. Please try again later.",
+});
 
 /**
  * Single CORS implementation for the whole API.
@@ -31,13 +38,25 @@ const server = createServer(async (req, res) => {
 
     if (url.startsWith("/api/auth")) {
       corsMiddleware(req, res, () => {
-        authHandler(req, res).catch((err) => {
-          console.error("Auth handler error:", err);
-          if (!res.headersSent) {
-            res.writeHead(500, { "Content-Type": "application/json" });
-            res.end(JSON.stringify({ status: "error", message: "Internal server error" }));
-          }
-        });
+        const isAuthCredentialPost =
+          req.method === "POST" &&
+          (url.startsWith("/api/auth/sign-in") || url.startsWith("/api/auth/sign-up"));
+
+        const runAuth = () => {
+          authHandler(req, res).catch((err) => {
+            console.error("Auth handler error:", err);
+            if (!res.headersSent) {
+              res.writeHead(500, { "Content-Type": "application/json" });
+              res.end(JSON.stringify({ status: "error", message: "Internal server error" }));
+            }
+          });
+        };
+
+        if (isAuthCredentialPost) {
+          authWriteLimiter(req as any, res as any, runAuth);
+        } else {
+          runAuth();
+        }
       });
     } else {
       app(req, res);

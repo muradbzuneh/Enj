@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { releaseMediaByUrl } from "../lib/media-assets.js";
 import { canMessage } from "../lib/privacy.js";
 import {
   SOCKET_EVENTS,
@@ -8,8 +9,50 @@ import {
   joinConversationRoom,
 } from "../lib/socket.js";
 
+function activeMessageFilter(now = new Date()) {
+  return {
+    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+  };
+}
+
+function previewTextForMessage(msg: { content: string; mediaType?: string | null; mediaUrl?: string | null }) {
+  if (msg.content.trim()) return msg.content;
+  if (msg.mediaType === "video") return "Sent a video";
+  if (msg.mediaUrl) return "Sent a photo";
+  return "";
+}
+
+async function purgeExpiredMessages(conversationId?: string) {
+  try {
+    const expired = await prisma.message.findMany({
+      where: {
+        ...(conversationId ? { conversationId } : {}),
+        expiresAt: { lte: new Date() },
+      },
+      select: { id: true, authorId: true, mediaUrl: true },
+      take: 100,
+    });
+
+    if (expired.length === 0) return;
+
+    await prisma.message.deleteMany({
+      where: { id: { in: expired.map((m) => m.id) } },
+    });
+
+    for (const msg of expired) {
+      if (msg.mediaUrl) {
+        await releaseMediaByUrl(msg.mediaUrl, msg.authorId);
+      }
+    }
+  } catch (error) {
+    console.error("PURGE EXPIRED MESSAGES ERROR:", error);
+  }
+}
+
 export async function getConversations(req: Request, res: Response) {  try {
     const currentUser = res.locals.session.user;
+    const now = new Date();
+    void purgeExpiredMessages();
 
     const participations = await prisma.conversationParticipant.findMany({
       where: { userId: currentUser.id },
@@ -22,6 +65,7 @@ export async function getConversations(req: Request, res: Response) {  try {
               },
             },
             messages: {
+              where: activeMessageFilter(now),
               orderBy: { createdAt: "desc" },
               take: 1,
               include: { author: { select: { id: true, name: true } } },
@@ -32,32 +76,41 @@ export async function getConversations(req: Request, res: Response) {  try {
       orderBy: { conversation: { createdAt: "desc" } },
     });
 
-    const conversations = await Promise.all(
-      participations.map(async (p) => {
-        const other = p.conversation.participants.find(
-          (part) => part.userId !== currentUser.id
-        );
-        const lastMessage = p.conversation.messages[0] || null;
-
-        const unreadCount = await prisma.message.count({
+    const convIds = participations.map((p) => p.conversationId);
+    const unreadGroups = convIds.length
+      ? await prisma.message.groupBy({
+          by: ["conversationId"],
           where: {
-            conversationId: p.conversationId,
+            conversationId: { in: convIds },
             read: false,
             authorId: { not: currentUser.id },
+            ...activeMessageFilter(now),
           },
-        });
+          _count: { _all: true },
+        })
+      : [];
+    const unreadMap = new Map(unreadGroups.map((g) => [g.conversationId, g._count._all]));
 
-        return {
-          id: p.conversationId,
-          otherUser: other?.user || null,
-          lastMessage: lastMessage
-            ? { content: lastMessage.content, createdAt: lastMessage.createdAt.toISOString(), authorName: lastMessage.author.name }
-            : null,
-          unreadCount,
-          createdAt: p.conversation.createdAt.toISOString(),
-        };
-      })
-    );
+    const conversations = participations.map((p) => {
+      const other = p.conversation.participants.find(
+        (part) => part.userId !== currentUser.id
+      );
+      const lastMessage = p.conversation.messages[0] || null;
+
+      return {
+        id: p.conversationId,
+        otherUser: other?.user || null,
+        lastMessage: lastMessage
+          ? {
+              content: previewTextForMessage(lastMessage),
+              createdAt: lastMessage.createdAt.toISOString(),
+              authorName: lastMessage.author.name,
+            }
+          : null,
+        unreadCount: unreadMap.get(p.conversationId) ?? 0,
+        createdAt: p.conversation.createdAt.toISOString(),
+      };
+    });
 
     conversations.sort((a, b) => {
       const aTime = a.lastMessage?.createdAt || a.createdAt;
@@ -87,6 +140,7 @@ export async function getConversation(req: Request, res: Response) {
     const currentUser = res.locals.session.user;
     const conversationId = req.params.id as string;
 
+    const now = new Date();
     const participation = await prisma.conversationParticipant.findFirst({
       where: { conversationId, userId: currentUser.id },
       include: {
@@ -98,6 +152,7 @@ export async function getConversation(req: Request, res: Response) {
               },
             },
             messages: {
+              where: activeMessageFilter(now),
               orderBy: { createdAt: "desc" },
               take: 1,
               include: { author: { select: { id: true, name: true } } },
@@ -124,6 +179,7 @@ export async function getConversation(req: Request, res: Response) {
         conversationId,
         read: false,
         authorId: { not: currentUser.id },
+        ...activeMessageFilter(now),
       },
     });
 
@@ -134,7 +190,7 @@ export async function getConversation(req: Request, res: Response) {
         otherUser: other?.user || null,
         lastMessage: lastMessage
           ? {
-              content: lastMessage.content,
+              content: previewTextForMessage(lastMessage),
               createdAt: lastMessage.createdAt.toISOString(),
               authorName: lastMessage.author.name,
             }
@@ -235,20 +291,37 @@ export async function getMessages(req: Request, res: Response) {
       return res.status(403).json({ status: "error", message: "Not a participant" });
     }
 
+    void purgeExpiredMessages(conversationId);
+    const now = new Date();
+    const activeWhere = {
+      conversationId,
+      ...activeMessageFilter(now),
+    };
+
     const [messages, total] = await Promise.all([
       prisma.message.findMany({
-        where: { conversationId },
+        where: activeWhere,
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
-        include: { author: { select: { id: true, name: true, username: true, image: true } } },
+        include: {
+          author: { select: { id: true, name: true, username: true, image: true } },
+          replyTo: {
+            select: {
+              id: true,
+              content: true,
+              mediaUrl: true,
+              mediaType: true,
+              author: { select: { id: true, name: true, username: true } },
+            },
+          },
+        },
       }),
-      prisma.message.count({ where: { conversationId } }),
+      prisma.message.count({ where: activeWhere }),
     ]);
 
-    const now = new Date();
     await prisma.message.updateMany({
-      where: { conversationId, authorId: { not: currentUser.id }, read: false },
+      where: { ...activeWhere, authorId: { not: currentUser.id }, read: false },
       data: { read: true, readAt: now, deliveredAt: now },
     });
 
@@ -282,10 +355,17 @@ export async function sendMessage(req: Request, res: Response) {
   try {
     const currentUser = res.locals.session.user;
     const conversationId = req.params.id as string;
-    const { content } = req.body;
+    const {
+      content = "",
+      mediaUrl = null,
+      mediaType = null,
+      replyToId = null,
+      expiresInSeconds = null,
+    } = req.body;
 
-    if (!content || typeof content !== "string" || !content.trim()) {
-      return res.status(400).json({ status: "error", message: "Content is required" });
+    const trimmedContent = typeof content === "string" ? content.trim() : "";
+    if (!trimmedContent && !mediaUrl) {
+      return res.status(400).json({ status: "error", message: "Message must have text or media" });
     }
 
     const participant = await prisma.conversationParticipant.findUnique({
@@ -309,13 +389,50 @@ export async function sendMessage(req: Request, res: Response) {
       }
     }
 
+    let validReplyToId: string | null = null;
+    if (replyToId) {
+      const target = await prisma.message.findFirst({
+        where: { id: replyToId, conversationId },
+        select: { id: true },
+      });
+      if (!target) {
+        return res.status(400).json({ status: "error", message: "Reply target message not found" });
+      }
+      validReplyToId = target.id;
+    }
+
+    const expiresAt =
+      typeof expiresInSeconds === "number" && expiresInSeconds > 0
+        ? new Date(Date.now() + expiresInSeconds * 1000)
+        : null;
+
     const message = await prisma.message.create({
-      data: { content: content.trim(), conversationId, authorId: currentUser.id },
-      include: { author: { select: { id: true, name: true, username: true, image: true } } },
+      data: {
+        content: trimmedContent,
+        mediaUrl: mediaUrl || null,
+        mediaType: mediaUrl ? mediaType || "image" : null,
+        replyToId: validReplyToId,
+        expiresAt,
+        conversationId,
+        authorId: currentUser.id,
+      },
+      include: {
+        author: { select: { id: true, name: true, username: true, image: true } },
+        replyTo: {
+          select: {
+            id: true,
+            content: true,
+            mediaUrl: true,
+            mediaType: true,
+            author: { select: { id: true, name: true, username: true } },
+          },
+        },
+      },
     });
 
     const payloadMessage = {
       ...message,
+      expiresAt: message.expiresAt ? message.expiresAt.toISOString() : null,
       createdAt: message.createdAt.toISOString(),
     };
 
@@ -329,5 +446,48 @@ export async function sendMessage(req: Request, res: Response) {
   } catch (error) {
     console.error("SEND MESSAGE ERROR:", error);
     return res.status(500).json({ status: "error", message: "Unable to send message" });
+  }
+}
+
+export async function deleteMessage(req: Request, res: Response) {
+  try {
+    const currentUser = res.locals.session.user;
+    const conversationId = req.params.id as string;
+    const messageId = req.params.messageId as string;
+
+    const participant = await prisma.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId, userId: currentUser.id } },
+    });
+    if (!participant) {
+      return res.status(403).json({ status: "error", message: "Not a participant" });
+    }
+
+    const message = await prisma.message.findFirst({
+      where: { id: messageId, conversationId },
+      select: { id: true, authorId: true, mediaUrl: true },
+    });
+
+    if (!message) {
+      return res.status(404).json({ status: "error", message: "Message not found" });
+    }
+
+    if (message.authorId !== currentUser.id) {
+      return res.status(403).json({ status: "error", message: "You can only delete your own messages" });
+    }
+
+    await prisma.message.delete({ where: { id: message.id } });
+    if (message.mediaUrl) {
+      await releaseMediaByUrl(message.mediaUrl, currentUser.id);
+    }
+
+    emitToConversation(conversationId, SOCKET_EVENTS.MESSAGE_DELETED, {
+      conversationId,
+      messageId: message.id,
+    });
+
+    return res.status(204).send();
+  } catch (error) {
+    console.error("DELETE MESSAGE ERROR:", error);
+    return res.status(500).json({ status: "error", message: "Unable to delete message" });
   }
 }

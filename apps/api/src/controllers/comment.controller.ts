@@ -1,7 +1,8 @@
 import type { Request, Response } from "express";
 
 import { prisma } from "../lib/prisma.js";
-import { canComment } from "../lib/privacy.js";
+import { canComment, canViewUserContent, getBlockedUserIds } from "../lib/privacy.js";
+import { notifyMentionedUsers } from "../lib/mentions.js";
 import { createAndEmitNotification } from "../lib/socket.js";
 import {
   commentIdSchema,
@@ -65,8 +66,8 @@ export async function createComment(req: Request, res: Response) {
       },
     });
 
+    const actorName = user.name || user.username || "Someone";
     if (user.id !== post.authorId) {
-      const actorName = user.name || user.username || "Someone";
       await createAndEmitNotification({
         type: "comment",
         message: `${actorName} commented on your post`,
@@ -75,6 +76,15 @@ export async function createComment(req: Request, res: Response) {
         postId: post.id,
       });
     }
+
+    await notifyMentionedUsers({
+      text: req.body.content,
+      actorId: user.id,
+      actorName,
+      postId: post.id,
+      contextLabel: "comment",
+      excludeUserIds: user.id !== post.authorId ? [post.authorId] : [],
+    });
 
     return res.status(201).json({
       status: "success",
@@ -111,14 +121,30 @@ export async function getComments(req: Request, res: Response) {
     }
 
     const { page, limit } = queryParsed.data;
-
     const skip = (page - 1) * limit;
+    const currentUser = res.locals.session?.user;
+
+    const targetPost = await prisma.post.findUnique({
+      where: { id: postParsed.data.postId },
+      select: { id: true, authorId: true },
+    });
+
+    if (!targetPost || !(await canViewUserContent(currentUser?.id, targetPost.authorId))) {
+      return res.status(404).json({
+        status: "error",
+        message: "Post not found",
+      });
+    }
+
+    const blockedIds = Array.from(await getBlockedUserIds(currentUser?.id));
+    const commentWhere = {
+      postId: postParsed.data.postId,
+      ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),
+    };
 
     const [comments, total] = await Promise.all([
       prisma.comment.findMany({
-        where: {
-          postId: postParsed.data.postId,
-        },
+        where: commentWhere,
 
         skip,
         take: limit,
@@ -140,9 +166,7 @@ export async function getComments(req: Request, res: Response) {
       }),
 
       prisma.comment.count({
-        where: {
-          postId: postParsed.data.postId,
-        },
+        where: commentWhere,
       }),
     ]);
 

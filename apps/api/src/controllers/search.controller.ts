@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { getBlockedUserIds, visiblePostWhere } from "../lib/privacy.js";
 
 export async function searchUsers(req: Request, res: Response) {
   try {
@@ -13,12 +14,16 @@ export async function searchUsers(req: Request, res: Response) {
     }
 
     const currentUser = res.locals.session?.user;
+    const blockedIds = Array.from(await getBlockedUserIds(currentUser?.id));
+
+    const userWhere = {
+      username: { contains: q, mode: "insensitive" as const },
+      ...(blockedIds.length > 0 ? { id: { notIn: blockedIds } } : {}),
+    };
 
     const [users, total] = await Promise.all([
       prisma.user.findMany({
-        where: {
-          username: { contains: q, mode: "insensitive" },
-        },
+        where: userWhere,
         skip,
         take: limit,
         orderBy: { createdAt: "desc" },
@@ -32,9 +37,7 @@ export async function searchUsers(req: Request, res: Response) {
         },
       }),
       prisma.user.count({
-        where: {
-          username: { contains: q, mode: "insensitive" },
-        },
+        where: userWhere,
       }),
     ]);
 
@@ -84,33 +87,29 @@ export async function searchPostsByHashtag(req: Request, res: Response) {
     }
 
     const tag = q.startsWith("#") ? q.toLowerCase() : `#${q.toLowerCase()}`;
-
     const currentUser = res.locals.session?.user;
 
-    const hashtagPosts = await prisma.postHashtag.findMany({
-      where: { tag },
-      select: { postId: true },
-      skip,
-      take: limit,
-    });
+    const where = {
+      AND: [
+        { hashtags: { some: { tag } } },
+        await visiblePostWhere(currentUser?.id),
+      ],
+    };
 
-    const postIds = hashtagPosts.map((h) => h.postId);
-
-    if (postIds.length === 0) {
-      return res.json({ status: "success", data: [], pagination: { page, limit, total: 0, totalPages: 0 } });
-    }
-
-    const posts = await prisma.post.findMany({
-      where: { id: { in: postIds } },
-      orderBy: { createdAt: "desc" },
-      include: {
-        author: { select: { id: true, name: true, username: true, image: true } },
-        likes: currentUser ? { where: { userId: currentUser.id }, select: { id: true } } : false,
-        _count: { select: { comments: true, likes: true } },
-      },
-    });
-
-    const total = await prisma.postHashtag.count({ where: { tag } });
+    const [posts, total] = await Promise.all([
+      prisma.post.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+        include: {
+          author: { select: { id: true, name: true, username: true, image: true } },
+          likes: currentUser ? { where: { userId: currentUser.id }, select: { id: true } } : false,
+          _count: { select: { comments: true, likes: true } },
+        },
+      }),
+      prisma.post.count({ where }),
+    ]);
 
     const data = posts.map((p) => ({
       ...p,

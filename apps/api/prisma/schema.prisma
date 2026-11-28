@@ -355,17 +355,25 @@ model ConversationParticipant {
 model Message {
   id             String       @id @default(cuid())
   content        String
+  mediaUrl       String?
+  mediaType      String?
   conversationId String
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   authorId       String
   author         User         @relation(fields: [authorId], references: [id])
+  replyToId      String?
+  replyTo        Message?     @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies        Message[]    @relation("MessageReplies")
   read           Boolean      @default(false)
   /// Set once the recipient's client received the message.
   deliveredAt    DateTime?
   /// Set once the recipient opened the conversation.
   readAt         DateTime?
+  /// Optional expiration timestamp for disappearing messages.
+  expiresAt      DateTime?
   createdAt      DateTime     @default(now())
   @@index([conversationId, createdAt])
+  @@index([expiresAt])
   @@map("message")
 }
 
