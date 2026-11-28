@@ -2,7 +2,7 @@
  * Avatar component with graceful image loading and initials fallback.
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
 
 export interface AvatarProps {
@@ -14,6 +14,10 @@ export interface AvatarProps {
 
 export const Avatar: React.FC<AvatarProps> = ({ src, name, size = 'md', className = '' }) => {
   const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [src]);
 
   const getInitials = (n: string) => {
     if (!n) return '?';

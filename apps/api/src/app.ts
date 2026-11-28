@@ -19,6 +19,7 @@ import { presenceRouter } from "./routes/presence.routes.js";
 import { settingsRouter } from "./routes/settings.routes.js";
 import path from "path";
 import fs from "fs";
+import { sanitizeMediaFields } from "./lib/storage.js";
 export const app = express();
 
 /**
@@ -38,6 +39,14 @@ app.use(
 );
 app.use(express.json({ limit: "1mb" }));
 
+// Strip stale `/uploads/...` URLs whose files no longer exist on disk so the
+// browser falls back to initials/text instead of logging 404 resource errors.
+app.use((_req, res, next) => {
+  const originalJson = res.json.bind(res);
+  res.json = (body?: unknown) => originalJson(sanitizeMediaFields(body));
+  next();
+});
+
 app.use("/uploads", express.static(UPLOAD_DIR));
 
 app.get("/api/me", async (req, res) => {
@@ -45,9 +54,12 @@ app.get("/api/me", async (req, res) => {
     const session = await getSession(req);
 
     if (!session) {
-      return res.status(401).json({
-        status: "error",
-        message: "Not authenticated",
+      // Return 200 with null user so unauthenticated page loads do not trigger
+      // browser console 401 errors while checking session state.
+      return res.json({
+        status: "ok",
+        user: null,
+        session: null,
       });
     }
 

@@ -63,7 +63,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await ensureApiBaseUrl();
       const currentUser = await api.auth.getCurrentUser();
       setUser(currentUser);
-      await fetchSessionToken();
+      if (currentUser) {
+        await fetchSessionToken();
+      } else {
+        setSessionToken(null);
+      }
     } catch (err: any) {
       // 401 just means unauthenticated session
       if (err?.status !== 401) {

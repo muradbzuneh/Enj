@@ -36,9 +36,59 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const UPLOAD_DIR = path.resolve(process.cwd(), "uploads");
+const LOCAL_UPLOAD_PREFIX = "/uploads/";
+const MEDIA_FIELD_KEYS = new Set(["image", "bannerUrl", "mediaUrl"]);
 
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
+
+/**
+ * Checks whether a stored media URL points to a local `/uploads/...` file that
+ * still exists on disk. Missing local files (e.g. wiped by an ephemeral dyno
+ * restart) resolve to `null` so clients do not request dead URLs and log 404s.
+ */
+export function resolveAvailableMediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (!url.startsWith(LOCAL_UPLOAD_PREFIX)) return url;
+
+  const relativePath = url.slice(LOCAL_UPLOAD_PREFIX.length).split(/[?#]/)[0];
+  if (!relativePath) return null;
+
+  const resolvedPath = path.resolve(UPLOAD_DIR, relativePath);
+  if (!resolvedPath.startsWith(`${UPLOAD_DIR}${path.sep}`)) return null;
+
+  return fs.existsSync(resolvedPath) ? url : null;
+}
+
+/**
+ * Recursively clears `image`, `bannerUrl`, and `mediaUrl` fields whose local
+ * `/uploads/...` file is missing from disk before serializing API responses.
+ */
+export function sanitizeMediaFields<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeMediaFields(item)) as unknown as T;
+  }
+
+  if (value && typeof value === "object") {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      return value;
+    }
+
+    const source = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(source)) {
+      if (MEDIA_FIELD_KEYS.has(key) && typeof entry === "string") {
+        out[key] = resolveAvailableMediaUrl(entry);
+      } else {
+        out[key] = sanitizeMediaFields(entry);
+      }
+    }
+    return out as T;
+  }
+
+  return value;
 }
 
 const readEnv = (name: string): string | undefined => {

@@ -17,6 +17,7 @@ import { prisma } from "./prisma.js";
 import { auth } from "./auth.js";
 import { canMessage } from "./privacy.js";
 import { ensureUserSettings, isInQuietHours, notificationPreferenceFor } from "./settings.js";
+import { sanitizeMediaFields } from "./storage.js";
 
 /* ------------------------------------------------------------------ */
 /* Event names (shared with the frontend)                              */
@@ -73,7 +74,7 @@ export function getOnlineUserIds(): string[] {
  * offline user) - it simply does nothing.
  */
 export function emitToUser(userId: string, event: string, payload: unknown) {
-  io?.to(`user:${userId}`).emit(event, payload);
+  io?.to(`user:${userId}`).emit(event, sanitizeMediaFields(payload));
 }
 
 /**
@@ -82,7 +83,7 @@ export function emitToUser(userId: string, event: string, payload: unknown) {
  */
 export function emitToUsers(userIds: string[], event: string, payload: unknown) {
   if (!io || userIds.length === 0) return;
-  io.to(userIds.map((id) => `user:${id}`)).emit(event, payload);
+  io.to(userIds.map((id) => `user:${id}`)).emit(event, sanitizeMediaFields(payload));
 }
 
 /**
@@ -93,7 +94,7 @@ export function emitToConversation(
   event: string,
   payload: unknown,
 ) {
-  io?.to(`conversation:${conversationId}`).emit(event, payload);
+  io?.to(`conversation:${conversationId}`).emit(event, sanitizeMediaFields(payload));
 }
 
 /**
