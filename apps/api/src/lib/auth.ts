@@ -79,6 +79,10 @@ export const auth = betterAuth({
     accountLinking: {
       enabled: true,
       trustedProviders: ["google"],
+      // Email/password signups do not require email verification, so local
+      // accounts have emailVerified=false; allow Google (which verifies email)
+      // to link automatically instead of failing with account_not_linked.
+      requireLocalEmailVerified: false,
     },
   },
 

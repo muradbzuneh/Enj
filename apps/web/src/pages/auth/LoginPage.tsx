@@ -39,6 +39,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
         unable_to_create_user: 'Could not create your Enj account from Google profile.',
         invalid_code: 'Google authorization expired or could not be verified. Please try again.',
         oauth_code_verification_failed: 'Google authorization failed. Check client secret & redirect URI.',
+        account_not_linked:
+          'An account with this email already exists and could not be linked automatically. Sign in with your email and password instead.',
       };
       setFormError(
         errorMap[err] ||

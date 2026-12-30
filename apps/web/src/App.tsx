@@ -16,6 +16,7 @@ import { PostDetailModal } from './components/post/PostDetailModal';
 import { EditPostModal } from './components/post/EditPostModal';
 import { GuestAuthModal } from './components/auth/GuestAuthModal';
 import { PostSkeleton } from './components/ui/Skeleton';
+import { AiChatbotWidget } from './components/ai/AiChatbotWidget';
 import type { Post } from './types';
 
 const ExplorePage = lazy(() =>
@@ -284,6 +285,16 @@ function RouterApp() {
         feature={authPromptFeature}
         onClose={closeAuthPrompt}
         onNavigate={navigate}
+      />
+
+      {/* Global AI Growth & Engagement Chatbot (for registered users when enabled) */}
+      <AiChatbotWidget
+        currentPath={currentPath}
+        onNavigate={navigate}
+        onOpenComposeWithText={(text) => {
+          setInitialComposeText(text);
+          setIsComposeOpen(true);
+        }}
       />
     </>
   );

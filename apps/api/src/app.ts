@@ -19,6 +19,7 @@ import { exploreRouter } from "./routes/explore.routes.js";
 import { bookmarkRouter } from "./routes/bookmark.routes.js";
 import { presenceRouter } from "./routes/presence.routes.js";
 import { settingsRouter } from "./routes/settings.routes.js";
+import { aiChatbotRouter } from "./routes/ai-chatbot.routes.js";
 import path from "path";
 import fs from "fs";
 import { sanitizeMediaFields } from "./lib/storage.js";
@@ -142,6 +143,7 @@ app.use("/api", messageRouter);
 app.use("/api", exploreRouter);
 app.use("/api", bookmarkRouter);
 app.use("/api", presenceRouter);
+app.use("/api", aiChatbotRouter);
 
 app.get("/api/health/db", async (_req, res) => {
   try {

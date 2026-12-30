@@ -46,6 +46,7 @@ model User {
   bookmarks Bookmark[]
   /// Every file this user uploaded (Cloudflare R2 or local disk).
   mediaAssets MediaAsset[]
+  aiChatMessages AiChatMessage[]
 
   @@unique([email])
   @@map("user")
@@ -112,6 +113,12 @@ model UserSettings {
   autoplayVideos Boolean @default(true)
   /// Loads videos on demand - saves mobile data.
   dataSaver      Boolean @default(false)
+
+  // AI Chatbot for Impressions & Engagement
+  /// Enables the AI Growth & Engagement Chatbot across the platform.
+  aiChatbotEnabled Boolean @default(true)
+  /// "growth" | "creative" | "analytical" | "friendly"
+  aiChatbotTone    String  @default("growth")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -399,4 +406,19 @@ model Bookmark {
   @@index([userId])
   @@index([postId])
   @@map("bookmark")
+}
+
+model AiChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "user" | "assistant"
+  role      String
+  content   String
+  /// Optional JSON metadata (e.g. suggestedPostDraft, actionType)
+  metadata  String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("ai_chat_message")
 }

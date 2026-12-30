@@ -1,6 +1,7 @@
 import { apiClient, API_BASE_URL, ensureApiBaseUrl } from "@/lib/api/client";
 import type {
   ActiveSessionItem,
+  AiChatbotTone,
   AudienceSetting,
   BlockedAccountItem,
   UserSettingsData,
@@ -44,6 +45,8 @@ export type UpdateSettingsInput = Partial<{
   quietHoursEnd: string;
   autoplayVideos: boolean;
   dataSaver: boolean;
+  aiChatbotEnabled: boolean;
+  aiChatbotTone: AiChatbotTone;
 }>;
 
 export const settingsService = {

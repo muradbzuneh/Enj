@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Image, X, UploadCloud, Loader2 } from '@/components/ui/icons';
+import { Send, Image, X, UploadCloud, Loader2, Sparkles } from '@/components/ui/icons';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { GuestWelcomeCard } from '../auth/GuestWelcomeCard';
@@ -319,6 +319,26 @@ export const PostComposer: React.FC<PostComposerProps> = ({
                   ) : (
                     <Image className="w-8 h-6" />
                   )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(
+                      new CustomEvent('enj:open-ai-chatbot', {
+                        detail: {
+                          prompt: content.trim()
+                            ? 'Improve my post draft for more impressions and engagement'
+                            : 'Draft a high-engagement post for my audience',
+                          draftText: content.trim() || undefined,
+                        },
+                      }),
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#FF3366] hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                  title="Ask AI Growth Assistant to boost this post"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>AI Boost</span>
                 </button>
               </div>
 

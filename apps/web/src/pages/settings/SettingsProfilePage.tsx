@@ -32,6 +32,7 @@ import {
   RefreshCw,
   Mail,
   GoogleIcon,
+  Sparkles,
 } from '@/components/ui/icons';
 import { Input } from '../../components/ui/Input';
 import { Textarea } from '../../components/ui/Textarea';
@@ -46,6 +47,7 @@ import { uploadFile } from '../../lib/upload';
 import { resolveMediaUrl } from '../../lib/resolveMediaUrl';
 import type {
   ActiveSessionItem,
+  AiChatbotTone,
   AudienceSetting,
   BlockedAccountItem,
   UserSettingsData,
@@ -55,7 +57,7 @@ export interface SettingsProfilePageProps {
   onNavigate: (path: string) => void;
 }
 
-type SettingsTab = 'profile' | 'privacy' | 'notifications' | 'media' | 'security';
+type SettingsTab = 'profile' | 'privacy' | 'notifications' | 'media' | 'ai' | 'security';
 
 const MAX_BIO_LENGTH = 200;
 
@@ -269,6 +271,11 @@ export const SettingsProfilePage: React.FC<SettingsProfilePageProps> = ({ onNavi
     try {
       const updated = await api.settings.updateSettings(patch);
       setSettings(updated);
+      if ('aiChatbotEnabled' in patch || 'aiChatbotTone' in patch) {
+        window.dispatchEvent(
+          new CustomEvent('enj:ai-settings-changed', { detail: updated }),
+        );
+      }
       showToast('Settings saved', 'success');
     } catch (err: any) {
       setSettings(prev);
@@ -422,6 +429,7 @@ export const SettingsProfilePage: React.FC<SettingsProfilePageProps> = ({ onNavi
     { id: 'privacy', label: 'Privacy & Safety', icon: Shield },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'media', label: 'Media & Theme', icon: Play },
+    { id: 'ai', label: 'AI Assistant', icon: Sparkles },
     { id: 'security', label: 'Security & Data', icon: Key },
   ];
 
@@ -975,6 +983,96 @@ export const SettingsProfilePage: React.FC<SettingsProfilePageProps> = ({ onNavi
                 />
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4.5: AI CHATBOT FOR IMPRESSIONS & ENGAGEMENT */}
+      {activeTab === 'ai' && (
+        <div className="space-y-5">
+          <div className="bg-white dark:bg-[#1a1d23] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-6 shadow-xs space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#FF3366] to-[#FFAA00] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-[#f3f4f6]">
+                  AI Chatbot for Impressions &amp; Engagement
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  Personal growth assistant for registered creators. Analyzes your real post impressions, engagement rate, hashtags, and Reels/Stories to help you grow.
+                </p>
+              </div>
+            </div>
+
+            {isLoadingSettings || !settings ? (
+              <div className="py-8 flex justify-center">
+                <RefreshCw className="w-5 h-5 text-slate-400 animate-spin" />
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-[#262a32]">
+                <ToggleRow
+                  title="Enable AI Chatbot"
+                  description="Turn the floating AI Growth Assistant ON or OFF across Feed, Explore, Profile, and Post Composer."
+                  checked={settings.aiChatbotEnabled}
+                  disabled={isSavingSettings}
+                  onChange={(val) => void patchSetting({ aiChatbotEnabled: val })}
+                />
+
+                <div className="pt-4 space-y-2.5">
+                  <div>
+                    <p className="text-sm font-medium text-slate-900 dark:text-[#f3f4f6]">
+                      Assistant coaching style
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
+                      Choose how the AI chatbot frames your impression &amp; engagement advice
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {([
+                      { id: 'growth', label: 'Growth', desc: 'Reach & hooks' },
+                      { id: 'creative', label: 'Creative', desc: 'Storytelling' },
+                      { id: 'analytical', label: 'Analytical', desc: 'Metrics first' },
+                      { id: 'friendly', label: 'Friendly', desc: 'Warm & casual' },
+                    ] as const).map((opt) => {
+                      const active = settings.aiChatbotTone === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={isSavingSettings || !settings.aiChatbotEnabled}
+                          onClick={() =>
+                            void patchSetting({
+                              aiChatbotTone: opt.id as AiChatbotTone,
+                            })
+                          }
+                          className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                            active
+                              ? 'border-[#FF3366] bg-rose-50 dark:bg-rose-950/30 text-[#FF3366]'
+                              : 'border-slate-200 dark:border-[#2d333b] text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-[#22272e]'
+                          }`}
+                        >
+                          <p className="text-xs font-semibold">{opt.label}</p>
+                          <p className="text-[11px] opacity-75">{opt.desc}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="bg-slate-50 dark:bg-[#14171c] border border-slate-200/80 dark:border-[#2d333b] rounded-2xl p-5 space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              How you can use it
+            </p>
+            <ul className="text-xs text-slate-600 dark:text-zinc-300 space-y-1.5 list-disc pl-4">
+              <li>Tap the <strong>AI Growth</strong> button at the bottom-right from any page when enabled.</li>
+              <li>Inspect your live <strong>Growth Score, Total Impressions, and Engagement Rate</strong>.</li>
+              <li>Generate high-engagement post hooks and send them to the <strong>Post Composer</strong> in one click.</li>
+              <li>Turn it off anytime right here — your chat UI and AI endpoints will immediately pause.</li>
+            </ul>
           </div>
         </div>
       )}

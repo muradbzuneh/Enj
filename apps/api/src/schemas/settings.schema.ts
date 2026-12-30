@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 const audience = z.enum(["everyone", "followers", "no_one"]);
+const aiTone = z.enum(["growth", "creative", "analytical", "friendly"]);
 const clockTime = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be in HH:MM format");
@@ -26,6 +27,9 @@ export const updateSettingsSchema = z
 
     autoplayVideos: z.boolean().optional(),
     dataSaver: z.boolean().optional(),
+
+    aiChatbotEnabled: z.boolean().optional(),
+    aiChatbotTone: aiTone.optional(),
   })
   .strict();
 

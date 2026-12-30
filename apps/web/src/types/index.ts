@@ -18,6 +18,7 @@ export interface User {
 }
 
 export type AudienceSetting = "everyone" | "followers" | "no_one";
+export type AiChatbotTone = "growth" | "creative" | "analytical" | "friendly";
 
 export interface UserSettingsData {
   id: string;
@@ -39,6 +40,56 @@ export interface UserSettingsData {
   quietHoursEnd: string;
   autoplayVideos: boolean;
   dataSaver: boolean;
+  aiChatbotEnabled: boolean;
+  aiChatbotTone: AiChatbotTone;
+}
+
+export interface UserEngagementInsights {
+  userId: string;
+  displayName: string;
+  username: string | null;
+  hasBio: boolean;
+  followerCount: number;
+  followingCount: number;
+  postCount: number;
+  totalImpressions: number;
+  totalLikes: number;
+  totalComments: number;
+  totalBookmarks: number;
+  totalInteractions: number;
+  engagementRate: number;
+  avgImpressionsPerPost: number;
+  mediaPostsCount: number;
+  textPostsCount: number;
+  mediaAvgImpressions: number;
+  textAvgImpressions: number;
+  activeStoriesCount: number;
+  topPost: {
+    id: string;
+    contentPreview: string;
+    impressions: number;
+    likes: number;
+    comments: number;
+    bookmarks: number;
+    hasMedia: boolean;
+    createdAt: string;
+  } | null;
+  topUserHashtags: string[];
+  trendingHashtags: string[];
+  growthScore: number;
+  recommendations: string[];
+}
+
+export interface AiChatMessageItem {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  metadata?: {
+    suggestedPostDraft?: string | null;
+    actionType?: string;
+    quickPrompts?: string[];
+  } | null;
+  createdAt: string;
 }
 
 export interface BlockedAccountItem {

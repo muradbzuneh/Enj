@@ -29,6 +29,7 @@ import {
   Play,
   Ban,
   Edit3,
+  Sparkles,
 } from '@/components/ui/icons';
 import { FollowListModal } from '../../components/profile/FollowListModal';
 import { FollowButton } from '../../components/profile/FollowButton';
@@ -322,6 +323,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <div className="flex items-center gap-2 pb-1 relative">
               {isOwnProfile ? (
                 <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      window.dispatchEvent(
+                        new CustomEvent('enj:open-ai-chatbot', {
+                          detail: { prompt: 'Analyze my impressions & engagement' },
+                        }),
+                      );
+                    }}
+                    className="gap-1.5 border-rose-200 dark:border-rose-900/60 text-[#FF3366] hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>AI Insights</span>
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"

@@ -10,6 +10,7 @@ import { notificationsService } from "./notifications.service";
 import { messagesService } from "./messages.service";
 import { bookmarkService } from "./bookmark.service";
 import { settingsService } from "./settings.service";
+import { aiChatbotService } from "./ai-chatbot.service";
 
 export const api = {
   auth: authService,
@@ -24,6 +25,7 @@ export const api = {
   messages: messagesService,
   bookmarks: bookmarkService,
   settings: settingsService,
+  aiChatbot: aiChatbotService,
 
   getMode(): "live" {
     return "live";
